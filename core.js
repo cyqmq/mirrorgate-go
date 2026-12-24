@@ -483,6 +483,10 @@
     if (probe.throttled) return "throttled";
     if (!probe.reachable) return "failed";
     if (probe.canRead === false) return "unverified";
+    // A readable probe with a definite non-2xx/3xx status (404/500/530, e.g. the
+    // go. Worker /_precheck seeing a Cloudflare 1027-origin error) is a real
+    // failure, not a healthy-or-degraded guess.
+    if (probe.ok === false) return "failed";
     if (probe.speedBps > 0) return "ok";
     return baseStatus === "ok" ? "ok" : "degraded";
   }
