@@ -589,7 +589,15 @@
             } else {
               speedSource = "baseline";
             }
-            rel = Math.max(rel, 0.75);
+            // A *readable* (cors) latency-only result really confirms the mirror
+            // serves content, so keep a stable reliability credit so the missing
+            // speed half does not collapse the score. An *opaque* (blind /
+            // unverified) result only proves the host answered — it may be a
+            // Cloudflare error page (e.g. 1027) or a proxy challenge — so it
+            // must not inherit that credit: keep the baseline reliability (0 for
+            // a throttled/dead baseline). This demotes blind mirrors below
+            // verified ones while leaving them usable as a fallback.
+            if (local.canRead !== false) rel = Math.max(rel, 0.75);
           }
         }
       }
