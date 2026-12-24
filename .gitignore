@@ -1,0 +1,20 @@
+# Go build artifacts
+*.exe
+*.dll
+*.so
+*.dylib
+*.a
+*.o
+dist/
+bin/
+*.test
+*.out
+
+# gomobile
+*.aar
+*.framework/
+
+# editor / OS
+.vscode/
+.idea/
+.DS_Store
