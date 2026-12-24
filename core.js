@@ -602,7 +602,11 @@
         }
       }
 
-      const usable = health !== "failed" && health !== "throttled";
+      // A blind (unverified) local result only proves the host answered — it may
+      // be a Cloudflare error page (1027/403/429) — so it must never be usable
+      // for the recommendation. Verified (canRead) results, including ones whose
+      // status came from the go. Worker's server-side precheck, stay usable.
+      const usable = health !== "failed" && health !== "throttled" && health !== "unverified";
       const localSpeedMeasured = !!(local && local.speedBps > 0);
       const latencyOnlyLocal = !!(local && local.reachable && !local.throttled && !localSpeedMeasured);
       rows.push({
