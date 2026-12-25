@@ -607,10 +607,14 @@
       }
 
       // A blind (unverified) local result only proves the host answered — it may
-      // be a Cloudflare error page (1027/403/429) — so it must never be usable
-      // for the recommendation. Verified (canRead) results, including ones whose
-      // status came from the go. Worker's server-side precheck, stay usable.
+      // be a Cloudflare error page (1027/403/429) — so it is demoted below every
+      // verified result. Verified (canRead) results, including ones whose status
+      // came from the go. Worker's server-side precheck, are usable for the
+      // recommendation. Unlike failed/throttled, an unverified mirror stays as a
+      // last-resort fallback so a session with no readable mirror still yields a
+      // recommendation instead of a blank panel.
       const usable = health !== "failed" && health !== "throttled" && health !== "unverified";
+      const fallbackUsable = health !== "failed" && health !== "throttled";
       const localSpeedMeasured = !!(local && local.speedBps > 0);
       const latencyOnlyLocal = !!(local && local.reachable && !local.throttled && !localSpeedMeasured);
       rows.push({
@@ -622,6 +626,7 @@
         localUsed: localUsed,
         health: health,
         usable: usable,
+        fallbackUsable: fallbackUsable,
         reliability: rel,
         latencyMs: lat,
         latencySource: latencySource,
@@ -660,7 +665,12 @@
     }
 
     rows.sort(function (a, b) {
-      if (a.usable !== b.usable) return a.usable ? -1 : 1;
+      // verified-usable > blind-fallback > unusable, so an unverified mirror
+      // is never recommended while a verified one exists, but still serves as
+      // a last-resort recommendation when nothing is readable.
+      const ta = a.usable ? 2 : (a.fallbackUsable ? 1 : 0);
+      const tb = b.usable ? 2 : (b.fallbackUsable ? 1 : 0);
+      if (ta !== tb) return tb - ta;
       if (Math.abs(b.score - a.score) > 1e-9) return b.score - a.score;
       if (b.mirror.priority !== a.mirror.priority) return b.mirror.priority - a.mirror.priority;
       return String(a.mirror.id).localeCompare(String(b.mirror.id));
@@ -669,7 +679,7 @@
       r.rank = i + 1;
     });
 
-    const recommended = rows.find((r) => r.usable) || null;
+    const recommended = rows.find((r) => r.usable) || rows.find((r) => r.fallbackUsable) || null;
     const localUsedCount = rows.filter((r) => r.localUsed).length;
     const direct = input.direct || null;
     return {
@@ -781,12 +791,13 @@
     return String(value).replace(/["`$\\]/g, "\\$&");
   }
 
-  /** A copy-ready shell command that matches the URL kind. */
+  /** Copy-ready shell commands matching the URL kind, one per line. */
   function commandFor(info, targetURL) {
     if (!info || !targetURL) return "";
     const url = shq(targetURL);
     if (info.kind === "git") {
-      return "git clone \"" + url + "\"";
+      return "git clone \"" + url + "\"\n" +
+             "git clone --depth=1 \"" + url + "\"";
     }
     if (info.kind === "web" || info.kind === "api") {
       return 'curl -L "' + url + '"';
@@ -798,7 +809,9 @@
       .replace(/[\\/]/g, "_")
       .replace(/^\.+/, "")
       .replace(/["`$\\]/g, "_") || "download";
-    return 'curl -L -C - -o "' + safe + '" "' + url + '"';
+    return 'curl -L -C - -o "' + safe + '" "' + url + '"\n' +
+           'wget -c -O "' + safe + '" "' + url + '"\n' +
+           'aria2c -c -x16 -s16 -o "' + safe + '" "' + url + '"';
   }
 
   function weightSummary(strategy) {
