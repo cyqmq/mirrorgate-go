@@ -917,6 +917,16 @@ func softKind(k string) bool {
 	return k == "web" || k == "git" || k == "gist"
 }
 
+// corsValue keeps only real browser-CORS evidence (yes/origin/no). "unknown" is
+// treated as no evidence so a baseline without CORS data emits no cors field,
+// keeping the published shape stable until the monitor has measured it.
+func corsValue(c string) string {
+	if c == "yes" || c == "origin" || c == "no" {
+		return c
+	}
+	return ""
+}
+
 func isAvailableStatus(s string) bool { return s == "ok" || s == "degraded" }
 
 func boolRef(v bool) *bool { return &v }
@@ -976,7 +986,7 @@ func normKind(kind string, r *rawKindResult, defaultSource, defaultVerification 
 		SpeedBps:     r.SpeedBps,
 		Error:        r.Error,
 		ErrorKind:    r.ErrorKind,
-		Cors:         r.Cors,
+		Cors:         corsValue(r.Cors),
 		Source:       source,
 		Verification: verification,
 		CheckedAt:    r.CheckedAt,
@@ -1401,17 +1411,18 @@ func overallFromKinds(kindResults map[string]*kindResult, entry monitorBaselineE
 	} else if status == "degraded" {
 		reliability = 0.5
 	}
-	// Best browser-CORS signal across measured kinds (yes > origin > no > unknown).
-	bestCors := "unknown"
+	// Best browser-CORS signal across measured kinds (yes > origin > no). No
+	// evidence ("unknown") emits no cors field so the shape stays stable.
+	bestCors := ""
 	for _, v := range kindResults {
-		c := v.Cors
+		c := corsValue(v.Cors)
 		if c == "yes" {
 			bestCors = "yes"
 			break
 		}
 		if c == "origin" && bestCors != "yes" {
 			bestCors = "origin"
-		} else if c == "no" && bestCors == "unknown" {
+		} else if c == "no" && bestCors == "" {
 			bestCors = "no"
 		}
 	}
