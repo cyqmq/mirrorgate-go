@@ -577,6 +577,17 @@
       const n = normalizeMirror(m, input.region, info.kind);
       let { baseStatus, rel, lat, speed } = n;
       let health = baseStatus;
+      // Repository/gist/git pages are not file downloads: a mirror that only
+      // proxies release/archive/raw (the two monitor buckets) must not be
+      // recommended for a page link just because its archive route works.
+      // Require an explicit per-kind measurement (kindResults[kind]) before a
+      // mirror may serve web/git/gist; otherwise fall back to GitHub direct.
+      const pageKind = info.kind === "web" || info.kind === "git" || info.kind === "gist";
+      let pageVerified = !pageKind;
+      if (pageKind) {
+        const kri = n.baseline && n.baseline.kindResults ? n.baseline.kindResults[info.kind] : null;
+        pageVerified = !!(kri && (kri.status === "ok" || kri.status === "degraded"));
+      }
       let localUsed = false;
       let local = useLocal ? localProbe(probes, m.id, now) : null;
       let latencySource = lat > 0 ? "baseline" : "";
@@ -639,8 +650,12 @@
       // recommendation. Unlike failed/throttled, an unverified mirror stays as a
       // last-resort fallback so a session with no readable mirror still yields a
       // recommendation instead of a blank panel.
-      const usable = health !== "failed" && health !== "throttled" && health !== "unverified";
-      const fallbackUsable = health !== "failed" && health !== "throttled";
+      if (!pageVerified) {
+        health = "unverified";
+        rel = 0;
+      }
+      const usable = pageVerified && health !== "failed" && health !== "throttled" && health !== "unverified";
+      const fallbackUsable = pageVerified && health !== "failed" && health !== "throttled";
       const localSpeedMeasured = !!(local && local.speedBps > 0);
       const latencyOnlyLocal = !!(local && local.reachable && !local.throttled && !localSpeedMeasured);
       rows.push({
