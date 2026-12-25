@@ -506,12 +506,18 @@
     // chenc/free.cn serve downloads/archives but not raw, so a raw request must
     // not inherit the archive baseline's "usable" status.
     const bucket = kindBucket(kind);
-    const kr = b && b.kindResults && bucket && b.kindResults[bucket] ? b.kindResults[bucket] : null;
+    // Repository/gist/git pages are not file downloads and the monitor has no
+    // per-kind measurement for them yet: proxy them with the archive bucket
+    // verdict (the same origin serves both pages and archives) so the link
+    // still routes through a mirror instead of bouncing to GitHub direct.
+    const pageKind = kind === "web" || kind === "git" || kind === "gist";
+    const effBucket = pageKind && !(b && b.kindResults && b.kindResults[kind]) ? "archive" : bucket;
+    const kr = b && b.kindResults && effBucket && b.kindResults[effBucket] ? b.kindResults[effBucket] : null;
     const status = kr && kr.status ? kr.status : (b && b.status ? b.status : "unknown");
     // Globalping regions are multi-vantage evidence for the ARCHIVE kind only;
     // never apply them to raw/git/web kinds (the old single-point/multi-point
     // contradiction came from mixing them).
-    const archiveLike = !kind || bucket === "archive";
+    const archiveLike = !kind || effBucket === "archive";
     let rgLat = 0, rgRel = null, rgSpeed = 0;
     if (archiveLike && region && region !== "全国" && b && b.regions) {
       const rg = b.regions[region];
@@ -583,10 +589,21 @@
       // Require an explicit per-kind measurement (kindResults[kind]) before a
       // mirror may serve web/git/gist; otherwise fall back to GitHub direct.
       const pageKind = info.kind === "web" || info.kind === "git" || info.kind === "gist";
-      let pageVerified = !pageKind;
+      // Page links still route through a mirror: while the monitor has no
+      // per-kind web/git/gist measurement, the archive bucket verdict is the
+      // proxy (same origin serves both), so we never bounce a user back to
+      // GitHub direct (often slower/blocked for the users this station serves).
+      // A measured-but-failed/throttled verdict, however, excludes the mirror
+      // (e.g. a mirror that 404s repo pages).
+      let pageUnverified = false;
       if (pageKind) {
         const kri = n.baseline && n.baseline.kindResults ? n.baseline.kindResults[info.kind] : null;
-        pageVerified = !!(kri && (kri.status === "ok" || kri.status === "degraded"));
+        if (kri && (kri.status === "failed" || kri.status === "throttled")) {
+          health = kri.status === "throttled" ? "throttled" : "failed";
+          rel = 0;
+        } else if (!kri || kri.status === "unknown") {
+          pageUnverified = true;
+        }
       }
       let localUsed = false;
       let local = useLocal ? localProbe(probes, m.id, now) : null;
@@ -650,12 +667,8 @@
       // recommendation. Unlike failed/throttled, an unverified mirror stays as a
       // last-resort fallback so a session with no readable mirror still yields a
       // recommendation instead of a blank panel.
-      if (!pageVerified) {
-        health = "unverified";
-        rel = 0;
-      }
-      const usable = pageVerified && health !== "failed" && health !== "throttled" && health !== "unverified";
-      const fallbackUsable = pageVerified && health !== "failed" && health !== "throttled";
+      const usable = health !== "failed" && health !== "throttled" && health !== "unverified";
+      const fallbackUsable = health !== "failed" && health !== "throttled";
       const localSpeedMeasured = !!(local && local.speedBps > 0);
       const latencyOnlyLocal = !!(local && local.reachable && !local.throttled && !localSpeedMeasured);
       rows.push({
@@ -676,6 +689,7 @@
         speedSource: speedSource,
         localSpeedMeasured: localSpeedMeasured,
         latencyOnlyLocal: latencyOnlyLocal,
+        pageUnverified: pageUnverified,
       });
     }
 

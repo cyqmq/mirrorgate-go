@@ -249,3 +249,30 @@ func TestOfflineOverridesAndWorkerExclusion(t *testing.T) {
 		t.Fatalf("worker module leaked offline mirror ids: %s", s)
 	}
 }
+
+func TestSoftKindWebDoesNotDegradeDownloads(t *testing.T) {
+	entry := monitorBaselineEntry{
+		Source: "monitor", CheckedAt: 1798176000000,
+		Status: "ok",
+		KindResults: map[string]rawKindResult{
+			"raw":     {Status: json.RawMessage("200"), OK: boolRef(true), LatencyMS: 90, Cors: "yes"},
+			"archive": {Status: json.RawMessage("200"), OK: boolRef(true), LatencyMS: 80, Cors: "yes"},
+			"web":     {Status: json.RawMessage("404"), OK: boolRef(false), Error: "HTTP 404", Cors: "yes"},
+		},
+	}
+	b := monitorBaselineFor(entry, nil)
+	// Downloads (raw+archive) are fine: a web 404 must not degrade the overall
+	// status (soft kind), but stays recorded per-kind for web routing.
+	if b.Status != "ok" || !b.OK || b.Partial {
+		t.Fatalf("soft web failure must not degrade downloads: got status=%q ok=%v partial=%v", b.Status, b.OK, b.Partial)
+	}
+	if b.KindResults["web"] == nil || b.KindResults["web"].Status != "failed" {
+		t.Fatalf("web kind must stay recorded per-kind: %+v", b.KindResults["web"])
+	}
+	if b.Cors != "yes" {
+		t.Fatalf("cors should propagate from kinds, got %q", b.Cors)
+	}
+	if b.KindResults["raw"].Cors != "yes" {
+		t.Fatalf("per-kind cors not carried: %+v", b.KindResults["raw"])
+	}
+}

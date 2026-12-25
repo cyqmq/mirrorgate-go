@@ -135,6 +135,7 @@ type baseline struct {
 	Partial       bool                   `json:"partial,omitempty"`
 	Error         string                 `json:"error,omitempty"`
 	ErrorKind     string                 `json:"errorKind,omitempty"`
+	Cors          string                 `json:"cors,omitempty"` // yes | origin | no | unknown
 	LatencyOK     bool                   `json:"latencyOk,omitempty"`
 	LatencyMS     float64                `json:"latencyMs,omitempty"`
 	LatencyStatus int                    `json:"latencyStatus,omitempty"`
@@ -161,6 +162,7 @@ type kindResult struct {
 	SpeedBps     float64      `json:"speedBps"`
 	Error        string       `json:"error"`
 	ErrorKind    string       `json:"errorKind"`
+	Cors         string       `json:"cors,omitempty"`
 	Source       string       `json:"source"`
 	Verification string       `json:"verification"`
 	CheckedAt    string       `json:"checkedAt,omitempty"`
@@ -206,6 +208,7 @@ type rawKindResult struct {
 	SpeedBps     float64         `json:"speedBps"`
 	Error        string          `json:"error"`
 	ErrorKind    string          `json:"errorKind"`
+	Cors         string          `json:"cors"`
 	Source       string          `json:"source"`
 	Verification string          `json:"verification"`
 	CheckedAt    string          `json:"checkedAt"`
@@ -906,6 +909,14 @@ func applyMonitorBaseline(data *siteData, path, url string) {
 
 var kindOrder = []string{"raw", "release", "archive", "web", "git", "gist", "codeload"}
 
+// softKind reports whether a kind is a "bonus" capability (repository/git/gist
+// pages). It is measured for per-kind routing (kindStatus) but must never drag
+// the mirror's overall download status down: a mirror that 404s repo pages
+// while serving downloads fine stays "ok" overall.
+func softKind(k string) bool {
+	return k == "web" || k == "git" || k == "gist"
+}
+
 func isAvailableStatus(s string) bool { return s == "ok" || s == "degraded" }
 
 func boolRef(v bool) *bool { return &v }
@@ -965,6 +976,7 @@ func normKind(kind string, r *rawKindResult, defaultSource, defaultVerification 
 		SpeedBps:     r.SpeedBps,
 		Error:        r.Error,
 		ErrorKind:    r.ErrorKind,
+		Cors:         r.Cors,
 		Source:       source,
 		Verification: verification,
 		CheckedAt:    r.CheckedAt,
@@ -1220,6 +1232,17 @@ func overallFromKinds(kindResults map[string]*kindResult, entry monitorBaselineE
 	for k := range kindResults {
 		kinds = append(kinds, k)
 	}
+	// Soft kinds (web/git/gist pages) are excluded from the overall download
+	// status; they only participate in per-kind routing via kindStatus.
+	primary := kinds[:0]
+	for _, k := range kinds {
+		if !softKind(k) {
+			primary = append(primary, k)
+		}
+	}
+	if len(primary) > 0 {
+		kinds = primary
+	}
 	orderOf := func(k string) int {
 		for i, o := range kindOrder {
 			if o == k {
@@ -1378,6 +1401,20 @@ func overallFromKinds(kindResults map[string]*kindResult, entry monitorBaselineE
 	} else if status == "degraded" {
 		reliability = 0.5
 	}
+	// Best browser-CORS signal across measured kinds (yes > origin > no > unknown).
+	bestCors := "unknown"
+	for _, v := range kindResults {
+		c := v.Cors
+		if c == "yes" {
+			bestCors = "yes"
+			break
+		}
+		if c == "origin" && bestCors != "yes" {
+			bestCors = "origin"
+		} else if c == "no" && bestCors == "unknown" {
+			bestCors = "no"
+		}
+	}
 	b := &baseline{
 		Source:        source,
 		OK:            status == "ok",
@@ -1386,6 +1423,7 @@ func overallFromKinds(kindResults map[string]*kindResult, entry monitorBaselineE
 		VerifiedKinds: verifiedKinds,
 		KindResults:   kindResults,
 		Partial:       partial,
+		Cors:          bestCors,
 		LatencyOK:     isAvailableStatus(status) && latencyMs > 0,
 		LatencyMS:     latencyMs,
 		Reliability:   reliability,
