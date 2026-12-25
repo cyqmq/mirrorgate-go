@@ -106,7 +106,7 @@ type siteMirror struct {
 	Tags         []string    `json:"tags,omitempty"`
 	Network      string      `json:"network,omitempty"`
 	Region       string      `json:"region,omitempty"`
-	OfflineSince string      `json:"offlineSince,omitempty"`
+	OfflineSince any         `json:"offlineSince,omitempty"`
 	Baseline     *baseline   `json:"baseline,omitempty"`
 	HiWiki       *hiwikiMeta `json:"hiwiki,omitempty"`
 
@@ -125,21 +125,90 @@ type hiwikiMeta struct {
 }
 
 type baseline struct {
-	Source        string    `json:"source"`
-	CheckedAt     time.Time `json:"checkedAt"`
-	OK            bool      `json:"ok"`
-	Status        string    `json:"status"` // ok | degraded | throttled | failed | unknown
-	LatencyOK     bool      `json:"latencyOk,omitempty"`
-	LatencyMS     float64   `json:"latencyMs,omitempty"`
-	LatencyStatus int       `json:"latencyStatus,omitempty"`
-	LatencyError  string    `json:"latencyError,omitempty"`
-	SpeedOK       bool      `json:"speedOk,omitempty"`
-	SpeedBps      float64   `json:"speedBps,omitempty"`
-	SpeedStatus   int       `json:"speedStatus,omitempty"`
-	SpeedError    string    `json:"speedError,omitempty"`
-	SpeedFallback bool      `json:"speedFallback,omitempty"`
-	Reliability   float64   `json:"reliability,omitempty"`
-	Note          string    `json:"note,omitempty"`
+	Source        string                 `json:"source"`
+	CheckedAt     time.Time              `json:"checkedAt"`
+	OK            bool                   `json:"ok"`
+	Status        string                 `json:"status"`                  // ok | degraded | throttled | failed | unknown
+	Verification  string                 `json:"verification,omitempty"`  // single | multi
+	VerifiedKinds []string               `json:"verifiedKinds,omitempty"` // kinds confirmed by multi-vantage probes
+	KindResults   map[string]*kindResult `json:"kindResults,omitempty"`
+	Partial       bool                   `json:"partial,omitempty"`
+	Error         string                 `json:"error,omitempty"`
+	ErrorKind     string                 `json:"errorKind,omitempty"`
+	LatencyOK     bool                   `json:"latencyOk,omitempty"`
+	LatencyMS     float64                `json:"latencyMs,omitempty"`
+	LatencyStatus int                    `json:"latencyStatus,omitempty"`
+	LatencyError  string                 `json:"latencyError,omitempty"`
+	SpeedOK       bool                   `json:"speedOk,omitempty"`
+	SpeedBps      float64                `json:"speedBps,omitempty"`
+	SpeedStatus   int                    `json:"speedStatus,omitempty"`
+	SpeedError    string                 `json:"speedError,omitempty"`
+	SpeedFallback bool                   `json:"speedFallback,omitempty"`
+	Reliability   float64                `json:"reliability,omitempty"`
+	Note          string                 `json:"note,omitempty"`
+	Regions       map[string]regionStats `json:"regions,omitempty"`
+	RegionsKind   string                 `json:"regionsKind,omitempty"`
+	Globalping    map[string]interface{} `json:"globalping,omitempty"`
+}
+
+type kindResult struct {
+	Kind         string       `json:"kind"`
+	Status       string       `json:"status"` // ok | degraded | throttled | failed | unknown
+	OK           bool         `json:"ok"`
+	Reachable    bool         `json:"reachable"`
+	Throttled    bool         `json:"throttled"`
+	LatencyMS    float64      `json:"latencyMs"`
+	SpeedBps     float64      `json:"speedBps"`
+	Error        string       `json:"error"`
+	ErrorKind    string       `json:"errorKind"`
+	Source       string       `json:"source"`
+	Verification string       `json:"verification"`
+	CheckedAt    string       `json:"checkedAt,omitempty"`
+	Monitor      *kindMonitor `json:"monitor,omitempty"`
+}
+
+// kindMonitor is the fresh single-point monitor observation kept alongside a
+// multi-vantage kind verdict (never overwriting the authoritative verdict).
+type kindMonitor struct {
+	Status       string  `json:"status"`
+	OK           bool    `json:"ok"`
+	Throttled    bool    `json:"throttled"`
+	LatencyMS    float64 `json:"latencyMs"`
+	SpeedBps     float64 `json:"speedBps"`
+	Error        string  `json:"error"`
+	ErrorKind    string  `json:"errorKind"`
+	Verification string  `json:"verification"`
+	CheckedAt    string  `json:"checkedAt,omitempty"`
+}
+
+type regionStats struct {
+	Probes      int     `json:"probes"`
+	OK          int     `json:"ok"`
+	Throttled   int     `json:"throttled"`
+	Failed      int     `json:"failed"`
+	Reliability float64 `json:"reliability"`
+	LatencyMS   float64 `json:"latencyMs"`
+	LatencyOK   bool    `json:"latencyOk"`
+	SpeedBps    float64 `json:"speedBps"`
+	SpeedOK     bool    `json:"speedOk"`
+}
+
+// rawKindResult decodes a monitor-station kindResults entry. Its `status` is
+// either the HTTP status code (number) or, in already-merged baselines, a
+// semantic status string; normKind accepts both, like apply-monitor-baseline.
+type rawKindResult struct {
+	Kind         string          `json:"kind"`
+	Status       json.RawMessage `json:"status"`
+	OK           *bool           `json:"ok"`
+	Reachable    *bool           `json:"reachable"`
+	Throttled    bool            `json:"throttled"`
+	LatencyMS    float64         `json:"latencyMs"`
+	SpeedBps     float64         `json:"speedBps"`
+	Error        string          `json:"error"`
+	ErrorKind    string          `json:"errorKind"`
+	Source       string          `json:"source"`
+	Verification string          `json:"verification"`
+	CheckedAt    string          `json:"checkedAt"`
 }
 
 type probeSettings struct {
@@ -150,20 +219,21 @@ type probeSettings struct {
 
 func main() {
 	var (
-		hiwikiURL     = flag.String("hiwiki-url", defaultHiwikiURL, "hiwiki mirror speeds endpoint")
-		lifecycleURL  = flag.String("lifecycle-url", defaultLifecycleURL, "hiwiki mirror lifecycle endpoint")
-		hiwikiFile    = flag.String("hiwiki-file", "", "optional local JSON file with hiwiki speed data (overrides -hiwiki-url; hiwiki serves Brotli, which Go's stdlib cannot decode)")
-		lifecycleFile = flag.String("lifecycle-file", "", "optional local JSON file with hiwiki lifecycle data")
-		noLifecycle   = flag.Bool("no-lifecycle", false, "skip hiwiki lifecycle entirely (offline/reproducible builds)")
-		fallbackPath  = flag.String("fallback", defaultFallbackPath, "snapshot used when the hiwiki endpoint is unavailable")
-		outPath       = flag.String("out", defaultOutputPath, "output JSON path")
-		workerOut     = flag.String("worker-out", "edge/src/mirrors.generated.js", "output ES module for the go. Worker (empty to skip)")
-		doProbe       = flag.Bool("probe", true, "run MirrorGate latency/speed probes against candidates")
-		timeoutMS     = flag.Int("probe-timeout-ms", 5000, "per-probe timeout in milliseconds")
-		concurrency   = flag.Int("probe-concurrency", 8, "maximum concurrent probes")
-		probeBytes    = flag.Int64("probe-bytes", 256*1024, "bytes sampled by speed probes")
+		hiwikiURL       = flag.String("hiwiki-url", defaultHiwikiURL, "hiwiki mirror speeds endpoint")
+		lifecycleURL    = flag.String("lifecycle-url", defaultLifecycleURL, "hiwiki mirror lifecycle endpoint")
+		hiwikiFile      = flag.String("hiwiki-file", "", "optional local JSON file with hiwiki speed data (overrides -hiwiki-url; hiwiki serves Brotli, which Go's stdlib cannot decode)")
+		lifecycleFile   = flag.String("lifecycle-file", "", "optional local JSON file with hiwiki lifecycle data")
+		noLifecycle     = flag.Bool("no-lifecycle", false, "skip hiwiki lifecycle entirely (offline/reproducible builds)")
+		offlineFile     = flag.String("offline-file", "", "optional JSON map of mirror id -> offlineSince timestamp (reproducible builds without lifecycle data)")
+		fallbackPath    = flag.String("fallback", defaultFallbackPath, "snapshot used when the hiwiki endpoint is unavailable")
+		outPath         = flag.String("out", defaultOutputPath, "output JSON path")
+		workerOut       = flag.String("worker-out", "edge/src/mirrors.generated.js", "output ES module for the go. Worker (empty to skip)")
+		doProbe         = flag.Bool("probe", true, "run MirrorGate latency/speed probes against candidates")
+		timeoutMS       = flag.Int("probe-timeout-ms", 5000, "per-probe timeout in milliseconds")
+		concurrency     = flag.Int("probe-concurrency", 8, "maximum concurrent probes")
+		probeBytes      = flag.Int64("probe-bytes", 256*1024, "bytes sampled by speed probes")
 		monitorBaseline = flag.String("monitor-baseline", "site/data/baseline.monitor.json", "monitor-station baseline JSON (map of mirror id -> baseline); empty to disable")
-		monitorURL     = flag.String("monitor-baseline-url", "", "fetch the monitor baseline from this /api/baseline URL instead of the local file")
+		monitorURL      = flag.String("monitor-baseline-url", "", "fetch the monitor baseline from this /api/baseline URL instead of the local file")
 	)
 	flag.Parse()
 
@@ -206,6 +276,9 @@ func main() {
 	data, err := buildSiteData(feed, life, builtin, live, now)
 	if err != nil {
 		fatalf("build site data: %v", err)
+	}
+	if *offlineFile != "" {
+		applyOfflineOverrides(data, *offlineFile)
 	}
 	if *doProbe {
 		applyProbes(ctx, data, probeSettings{TimeoutMS: *timeoutMS, Concurrency: *concurrency, Bytes: *probeBytes}, now)
@@ -454,8 +527,57 @@ func buildSiteData(feed hiwikiFeed, life lifecycleFeed, builtin []core.Mirror, l
 			entry.probeMirror = builtinProbeMirror(entry)
 		}
 	}
+
 	data.Mirrors = ordered
 	return data, nil
+}
+
+// isMirrorOffline reports whether a mirror carries a non-empty offline marker.
+// The marker may be a JSON number (commit-time epoch ms override) or a string
+// (hiwiki lifecycle snapshot).
+func isMirrorOffline(m *siteMirror) bool {
+	if m == nil || m.OfflineSince == nil {
+		return false
+	}
+	switch v := m.OfflineSince.(type) {
+	case string:
+		return strings.TrimSpace(v) != ""
+	case json.RawMessage:
+		return len(strings.TrimSpace(string(v))) > 0 && strings.TrimSpace(string(v)) != "null"
+	default:
+		return true
+	}
+}
+
+// applyOfflineOverrides restores manual offline markers in reproducible
+// (-no-lifecycle) builds. The override file is a JSON map of mirror id ->
+// offlineSince (e.g. {"hi-gh-acmsz-top": 1798176000000}). Values are kept as
+// raw JSON so numeric markers stay numbers in the published snapshot.
+func applyOfflineOverrides(data *siteData, path string) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "sitegen: WARNING: reading offline overrides %s: %v\n", path, err)
+		return
+	}
+	var overrides map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &overrides); err != nil {
+		fmt.Fprintf(os.Stderr, "sitegen: WARNING: parsing offline overrides %s: %v\n", path, err)
+		return
+	}
+	applied := 0
+	for _, m := range data.Mirrors {
+		v, ok := overrides[m.ID]
+		if !ok {
+			continue
+		}
+		trimmed := strings.TrimSpace(string(v))
+		if trimmed == "" || trimmed == "null" {
+			continue
+		}
+		m.OfflineSince = v
+		applied++
+	}
+	fmt.Fprintf(os.Stderr, "sitegen: applied %d offline overrides from %s\n", applied, path)
 }
 
 func siteMirrorFromBuiltin(m core.Mirror) (*siteMirror, error) {
@@ -715,13 +837,18 @@ func uniqueID(base string, used map[string]bool) string {
 // monitorBaselineEntry is one mirror's live baseline as exported by the
 // monitor-station /api/baseline (via scripts/pull-baseline.mjs).
 type monitorBaselineEntry struct {
-	ID          string  `json:"id"`
-	Source      string  `json:"source"`
-	CheckedAt   int64   `json:"checkedAt"` // epoch ms
-	Status      string  `json:"status"`    // ok | failed | throttled | unknown
-	LatencyMS   float64 `json:"latencyMs"`
-	SpeedBps    float64 `json:"speedBps"`
-	Reliability float64 `json:"reliability"`
+	ID          string                   `json:"id"`
+	Source      string                   `json:"source"`
+	CheckedAt   int64                    `json:"checkedAt"` // epoch ms
+	Status      string                   `json:"status"`    // ok | degraded | throttled | failed | unknown
+	Partial     bool                     `json:"partial"`
+	Error       string                   `json:"error"`
+	ErrorKind   string                   `json:"errorKind"`
+	Note        string                   `json:"note"`
+	LatencyMS   float64                  `json:"latencyMs"`
+	SpeedBps    float64                  `json:"speedBps"`
+	Reliability float64                  `json:"reliability"`
+	KindResults map[string]rawKindResult `json:"kindResults"`
 }
 
 // monitorBaselinePayload matches the /api/baseline envelope ({baseline:[...]}).
@@ -764,27 +891,557 @@ func applyMonitorBaseline(data *siteData, path, url string) {
 	}
 	applied := 0
 	for _, m := range data.Mirrors {
+		if isMirrorOffline(m) {
+			continue
+		}
 		e, ok := entries[m.ID]
 		if !ok || e.Status == "" {
 			continue
 		}
-		b := &baseline{
-			Source:      "monitor",
-			Status:      e.Status,
-			LatencyMS:   e.LatencyMS,
-			SpeedBps:    e.SpeedBps,
-			Reliability: e.Reliability,
-		}
-		if e.CheckedAt > 0 {
-			b.CheckedAt = time.UnixMilli(e.CheckedAt).UTC()
-		}
-		b.OK = e.Status == "ok"
-		b.LatencyOK = e.Status == "ok" && e.LatencyMS > 0
-		b.SpeedOK = e.Status == "ok" && e.SpeedBps > 0
-		m.Baseline = b
+		m.Baseline = monitorBaselineFor(e, m.Baseline)
 		applied++
 	}
 	fmt.Fprintf(os.Stderr, "sitegen: monitor baseline applied to %d/%d mirrors\n", applied, len(data.Mirrors))
+}
+
+var kindOrder = []string{"raw", "release", "archive", "web", "git", "gist", "codeload"}
+
+func isAvailableStatus(s string) bool { return s == "ok" || s == "degraded" }
+
+func boolRef(v bool) *bool { return &v }
+
+func isoFromMillis(ms int64) string {
+	return time.UnixMilli(ms).UTC().Format(time.RFC3339Nano)
+}
+
+func rawStatusString(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var s string
+	if err := json.Unmarshal(raw, &s); err == nil {
+		return s
+	}
+	return ""
+}
+
+// normKind ports apply-monitor-baseline.mjs normKind: accept both live monitor
+// kind results (HTTP code in `status`) and already-merged semantic statuses.
+func normKind(kind string, r *rawKindResult, defaultSource, defaultVerification string) *kindResult {
+	if r == nil {
+		return nil
+	}
+	status := rawStatusString(r.Status)
+	if status == "" {
+		switch {
+		case r.Throttled:
+			status = "throttled"
+		case r.OK != nil && *r.OK:
+			status = "ok"
+		default:
+			status = "failed"
+		}
+	}
+	okFlag := isAvailableStatus(status) && (r.OK == nil || *r.OK)
+	reachable := status != "failed"
+	if r.Reachable != nil {
+		reachable = *r.Reachable
+	}
+	source := r.Source
+	if source == "" {
+		source = defaultSource
+	}
+	verification := r.Verification
+	if verification == "" {
+		verification = defaultVerification
+	}
+	return &kindResult{
+		Kind:         kind,
+		Status:       status,
+		OK:           okFlag,
+		Reachable:    reachable,
+		Throttled:    r.Throttled || status == "throttled",
+		LatencyMS:    r.LatencyMS,
+		SpeedBps:     r.SpeedBps,
+		Error:        r.Error,
+		ErrorKind:    r.ErrorKind,
+		Source:       source,
+		Verification: verification,
+		CheckedAt:    r.CheckedAt,
+	}
+}
+
+// monitorKinds ports apply-monitor-baseline.mjs monitorKinds: live entries
+// carry per-kind results; legacy entries only have a single raw verdict.
+func monitorKinds(entry monitorBaselineEntry) map[string]*kindResult {
+	out := map[string]*kindResult{}
+	if len(entry.KindResults) > 0 {
+		for kind := range entry.KindResults {
+			r := entry.KindResults[kind]
+			out[kind] = normKind(kind, &r, "monitor", "single")
+		}
+		return out
+	}
+	statusJSON, _ := json.Marshal(entry.Status)
+	raw := rawKindResult{
+		Status:    statusJSON,
+		OK:        boolRef(entry.Status == "ok"),
+		Reachable: boolRef(entry.Status != "failed"),
+		Throttled: entry.Status == "throttled",
+		LatencyMS: entry.LatencyMS,
+		SpeedBps:  entry.SpeedBps,
+		Error:     entry.Error,
+		ErrorKind: entry.ErrorKind,
+	}
+	if r := normKind("raw", &raw, "monitor", "single"); r != nil {
+		out["raw"] = r
+	}
+	return out
+}
+
+func mapFloat(m map[string]interface{}, key string) (float64, bool) {
+	if m == nil {
+		return 0, false
+	}
+	v, ok := m[key]
+	if !ok || v == nil {
+		return 0, false
+	}
+	switch n := v.(type) {
+	case float64:
+		return n, true
+	case int:
+		return float64(n), true
+	case json.Number:
+		f, err := n.Float64()
+		return f, err == nil
+	}
+	return 0, false
+}
+
+type gpVerdict struct {
+	Status      string
+	OK          bool
+	Throttled   float64
+	Failed      float64
+	Probes      float64
+	Reliability float64
+}
+
+func globalpingVerdict(prev *baseline) *gpVerdict {
+	if prev == nil || prev.Globalping == nil {
+		return nil
+	}
+	probes, _ := mapFloat(prev.Globalping, "probes")
+	if probes <= 0 {
+		return nil
+	}
+	okN, _ := mapFloat(prev.Globalping, "ok")
+	thr, _ := mapFloat(prev.Globalping, "throttled")
+	failed, _ := mapFloat(prev.Globalping, "failed")
+	rel, hasRel := mapFloat(prev.Globalping, "reliability")
+	if !hasRel {
+		rel = okN / probes
+	}
+	v := &gpVerdict{Probes: probes, Throttled: thr, Failed: failed, Reliability: rel}
+	switch {
+	case thr/probes >= 0.5:
+		v.Status, v.OK = "throttled", false
+	case rel < 0.5:
+		v.Status, v.OK = "failed", false
+	case rel < 0.8:
+		v.Status, v.OK = "degraded", true
+	default:
+		v.Status, v.OK = "ok", true
+	}
+	return v
+}
+
+func regionAggregate(regions map[string]regionStats) (latencyMs, speedBps float64) {
+	var latSum, latW, speedSum, speedW float64
+	for _, rg := range regions {
+		w := float64(rg.Probes)
+		if w == 0 {
+			w = float64(rg.OK)
+		}
+		if w == 0 {
+			w = 1
+		}
+		if rg.LatencyOK && rg.LatencyMS > 0 {
+			latSum += rg.LatencyMS * w
+			latW += w
+		}
+		if rg.SpeedOK && rg.SpeedBps > 0 {
+			speedSum += rg.SpeedBps * w
+			speedW += w
+		}
+	}
+	if latW > 0 {
+		latencyMs = latSum / latW
+	}
+	if speedW > 0 {
+		speedBps = speedSum / speedW
+	}
+	return
+}
+
+// prevKinds ports apply-monitor-baseline.mjs prevKinds: previous per-kind
+// results stay; Globalping regions/globalping stats describe archive.
+func prevKinds(prev *baseline) map[string]*kindResult {
+	out := map[string]*kindResult{}
+	if prev == nil {
+		return out
+	}
+	if prev.KindResults != nil {
+		for kind := range prev.KindResults {
+			kr := prev.KindResults[kind]
+			if kr == nil {
+				continue
+			}
+			defSource := kr.Source
+			if defSource == "" {
+				defSource = prev.Source
+			}
+			if defSource == "" {
+				defSource = "globalping"
+			}
+			defVer := kr.Verification
+			if defVer == "" {
+				if prev.Source == "globalping" {
+					defVer = "multi"
+				} else {
+					defVer = "single"
+				}
+			}
+			statusJSON, _ := json.Marshal(kr.Status)
+			out[kind] = normKind(kind, &rawKindResult{
+				Kind: kr.Kind, Status: statusJSON, OK: boolRef(kr.OK), Reachable: boolRef(kr.Reachable),
+				Throttled: kr.Throttled, LatencyMS: kr.LatencyMS, SpeedBps: kr.SpeedBps,
+				Error: kr.Error, ErrorKind: kr.ErrorKind, Source: kr.Source, Verification: kr.Verification, CheckedAt: kr.CheckedAt,
+			}, defSource, defVer)
+		}
+	}
+	hasRegions := len(prev.Regions) > 0
+	gpEvidence := prev.Source == "globalping" || prev.RegionsKind == "archive" || len(prev.Globalping) > 0
+	if gpEvidence && hasRegions && out["archive"] == nil {
+		verdict := globalpingVerdict(prev)
+		if verdict == nil {
+			okFlag := isAvailableStatus(prev.Status)
+			if prev.Status != "ok" && prev.Status != "degraded" && prev.Status != "unknown" {
+				okFlag = false
+			}
+			status := prev.Status
+			if status == "" {
+				status = "unknown"
+			}
+			verdict = &gpVerdict{Status: status, OK: okFlag, Reliability: prev.Reliability}
+			if status == "throttled" {
+				verdict.Throttled = 1
+			}
+			if status == "failed" {
+				verdict.Failed = 1
+			}
+		}
+		lat, spd := regionAggregate(prev.Regions)
+		if lat == 0 {
+			if r, ok := prev.Regions["全国"]; ok && r.LatencyMS > 0 {
+				lat = r.LatencyMS
+			}
+		}
+		if spd == 0 {
+			if r, ok := prev.Regions["全国"]; ok && r.SpeedBps > 0 {
+				spd = r.SpeedBps
+			}
+		}
+		throttled := verdict.Throttled > 0 && verdict.Probes > 0 && verdict.Throttled/verdict.Probes >= 0.5
+		errText := ""
+		if verdict.Status == "failed" {
+			errText = prev.Note
+			if errText == "" {
+				errText = "多视点探测失败"
+			}
+		}
+		statusJSON, _ := json.Marshal(verdict.Status)
+		out["archive"] = normKind("archive", &rawKindResult{
+			Status: statusJSON, OK: boolRef(verdict.OK), Reachable: boolRef(isAvailableStatus(verdict.Status) || verdict.Status == "throttled"),
+			Throttled: throttled, LatencyMS: lat, SpeedBps: spd, Error: errText,
+		}, "globalping", "multi")
+	}
+	return out
+}
+
+func kindCheckedAt(entry monitorBaselineEntry) string {
+	if entry.CheckedAt > 0 {
+		return isoFromMillis(entry.CheckedAt)
+	}
+	return ""
+}
+
+func mergeKind(prevK, monK *kindResult, entry monitorBaselineEntry) *kindResult {
+	if prevK != nil && prevK.Verification == "multi" {
+		merged := *prevK
+		if merged.LatencyMS <= 0 && monK != nil {
+			merged.LatencyMS = monK.LatencyMS
+		}
+		if merged.SpeedBps <= 0 && monK != nil {
+			merged.SpeedBps = monK.SpeedBps
+		}
+		if !prevK.OK {
+			if merged.ErrorKind == "" && monK != nil {
+				merged.ErrorKind = monK.ErrorKind
+			}
+			if merged.Error == "" && monK != nil {
+				merged.Error = monK.Error
+			}
+		}
+		if monK != nil {
+			merged.Monitor = &kindMonitor{
+				Status: monK.Status, OK: monK.OK, Throttled: monK.Throttled,
+				LatencyMS: monK.LatencyMS, SpeedBps: monK.SpeedBps,
+				Error: monK.Error, ErrorKind: monK.ErrorKind, Verification: "single",
+				CheckedAt: kindCheckedAt(entry),
+			}
+		}
+		return &merged
+	}
+	if monK != nil {
+		merged := *monK
+		merged.CheckedAt = kindCheckedAt(entry)
+		return &merged
+	}
+	return prevK
+}
+
+// overallFromKinds ports apply-monitor-baseline.mjs overallFromKinds: derive
+// the top-level status from every measured kind, mark partial availability and
+// keep single-vs-multi verification honest.
+func overallFromKinds(kindResults map[string]*kindResult, entry monitorBaselineEntry, prev *baseline) *baseline {
+	kinds := make([]string, 0, len(kindResults))
+	for k := range kindResults {
+		kinds = append(kinds, k)
+	}
+	orderOf := func(k string) int {
+		for i, o := range kindOrder {
+			if o == k {
+				return i
+			}
+		}
+		return 99
+	}
+	sort.Slice(kinds, func(i, j int) bool {
+		oi, oj := orderOf(kinds[i]), orderOf(kinds[j])
+		if oi != oj {
+			return oi < oj
+		}
+		return kinds[i] < kinds[j]
+	})
+	vals := make([]*kindResult, 0, len(kinds))
+	available, allThrottled, allMulti := 0, len(kinds) > 0, len(kinds) > 0
+	for _, k := range kinds {
+		v := kindResults[k]
+		vals = append(vals, v)
+		if v.OK {
+			available++
+		}
+		if !(v.Throttled || v.Status == "throttled") {
+			allThrottled = false
+		}
+		if v.Verification != "multi" {
+			allMulti = false
+		}
+	}
+	allAvailable := len(vals) > 0 && available == len(vals)
+	anyAvailable := available > 0
+	partial := anyAvailable && !allAvailable
+
+	status, note, errText, errorKind := "", "", "", ""
+	switch {
+	case allAvailable:
+		var degradedKinds []string
+		for _, k := range kinds {
+			if kindResults[k].Status != "ok" {
+				degradedKinds = append(degradedKinds, k)
+			}
+		}
+		if len(degradedKinds) > 0 {
+			status = "degraded"
+			d := kindResults[degradedKinds[0]]
+			note = d.Error
+			if note == "" {
+				note = "部分探针不可用（" + strings.Join(degradedKinds, "、") + "）"
+			}
+		} else {
+			status = "ok"
+		}
+	case anyAvailable:
+		status = "degraded"
+		var badKinds []string
+		for _, k := range kinds {
+			if !kindResults[k].OK {
+				badKinds = append(badKinds, k)
+			}
+		}
+		note = "部分可用（" + strings.Join(badKinds, "、") + " 不可用）"
+		bad := kindResults[badKinds[0]]
+		errText = bad.Error
+		if errText == "" {
+			errText = note
+		}
+		errorKind = bad.ErrorKind
+		if errorKind == "" {
+			errorKind = "partial"
+		}
+	default:
+		if allThrottled {
+			status = "throttled"
+		} else {
+			status = "failed"
+		}
+		var bad *kindResult
+		for _, v := range vals {
+			if v.Error != "" {
+				bad = v
+				break
+			}
+		}
+		if bad == nil && len(vals) > 0 {
+			bad = vals[0]
+		}
+		if bad != nil {
+			errText = bad.Error
+			errorKind = bad.ErrorKind
+		}
+		note = errText
+	}
+
+	primaryKind := ""
+	if partial {
+		for _, k := range kinds {
+			if kindResults[k].OK {
+				primaryKind = k
+				break
+			}
+		}
+	} else if _, ok := kindResults["raw"]; ok {
+		primaryKind = "raw"
+	} else {
+		for _, k := range kinds {
+			if kindResults[k].OK {
+				primaryKind = k
+				break
+			}
+		}
+		if primaryKind == "" && len(kinds) > 0 {
+			primaryKind = kinds[0]
+		}
+	}
+	var metric *kindResult
+	if primaryKind != "" {
+		metric = kindResults[primaryKind]
+	}
+	var latencyMs, speedBps float64
+	if metric != nil {
+		latencyMs = metric.LatencyMS
+		speedBps = metric.SpeedBps
+		if latencyMs <= 0 && metric.Kind == "archive" && prev != nil {
+			if r, ok := prev.Regions["全国"]; ok && r.LatencyMS > 0 {
+				latencyMs = r.LatencyMS
+			}
+		}
+	}
+
+	// When every kind came from Globalping's multi-vantage measurement, the
+	// top-level source is globalping even though the overlay entry source is
+	// the monitor (the monitor observation is kept only inside kind.monitor).
+	allGlobalping := len(vals) > 0
+	for _, v := range vals {
+		if v.Source != "globalping" {
+			allGlobalping = false
+			break
+		}
+	}
+	source := entry.Source
+	if allGlobalping {
+		source = "globalping"
+	} else if source == "" {
+		source = "monitor"
+	}
+	verifiedKinds := []string{}
+	for _, k := range kinds {
+		if kindResults[k].Verification == "multi" {
+			verifiedKinds = append(verifiedKinds, k)
+		}
+	}
+	reliability := 0.0
+	if status == "ok" {
+		reliability = 1
+	} else if status == "degraded" {
+		reliability = 0.5
+	}
+	b := &baseline{
+		Source:        source,
+		OK:            status == "ok",
+		Status:        status,
+		Verification:  "single",
+		VerifiedKinds: verifiedKinds,
+		KindResults:   kindResults,
+		Partial:       partial,
+		LatencyOK:     isAvailableStatus(status) && latencyMs > 0,
+		LatencyMS:     latencyMs,
+		Reliability:   reliability,
+	}
+	if allMulti {
+		b.Verification = "multi"
+	}
+	if speedBps > 0 && isAvailableStatus(status) {
+		b.SpeedOK = true
+		b.SpeedBps = speedBps
+	}
+	if errText != "" {
+		b.Error = errText
+	}
+	if errorKind != "" {
+		b.ErrorKind = errorKind
+	}
+	if note != "" {
+		b.Note = note
+	}
+	if entry.CheckedAt > 0 {
+		b.CheckedAt = time.UnixMilli(entry.CheckedAt).UTC()
+	}
+	if prev != nil && len(prev.Regions) > 0 {
+		b.Regions = prev.Regions
+		b.RegionsKind = "archive"
+	}
+	if prev != nil && len(prev.Globalping) > 0 {
+		gp := make(map[string]interface{}, len(prev.Globalping)+1)
+		for k, v := range prev.Globalping {
+			gp[k] = v
+		}
+		gp["kind"] = "archive"
+		b.Globalping = gp
+	}
+	return b
+}
+
+func monitorBaselineFor(entry monitorBaselineEntry, prev *baseline) *baseline {
+	merged := map[string]*kindResult{}
+	mon := monitorKinds(entry)
+	gp := prevKinds(prev)
+	seen := map[string]bool{}
+	for k := range gp {
+		seen[k] = true
+	}
+	for k := range mon {
+		seen[k] = true
+	}
+	for kind := range seen {
+		k := mergeKind(gp[kind], mon[kind], entry)
+		if k != nil {
+			merged[kind] = k
+		}
+	}
+	return overallFromKinds(merged, entry, prev)
 }
 
 func decodeMonitorBaseline(raw []byte) map[string]monitorBaselineEntry {
@@ -832,9 +1489,13 @@ func fetchMonitorBaseline(url string) map[string]monitorBaselineEntry {
 func applyProbes(ctx context.Context, data *siteData, settings probeSettings, now time.Time) {
 	cores := make([]core.Mirror, 0, len(data.Mirrors))
 	for _, entry := range data.Mirrors {
+		if isMirrorOffline(entry) {
+			continue
+		}
 		if entry.probeMirror.ID != "" {
 			cores = append(cores, entry.probeMirror)
-		}	}
+		}
+	}
 	eng, err := core.New(core.Config{
 		DisableBuiltin: true,
 		EnableDirect:   core.Bool(true),
@@ -879,6 +1540,9 @@ func applyProbes(ctx context.Context, data *siteData, settings probeSettings, no
 		}
 	}
 	for _, entry := range data.Mirrors {
+		if isMirrorOffline(entry) {
+			continue
+		}
 		lr, latOK := latByID[entry.ID]
 		sr, speedOK := speedByID[entry.ID]
 		if !latOK && !speedOK {
@@ -895,78 +1559,102 @@ func applyProbes(ctx context.Context, data *siteData, settings probeSettings, no
 	}
 }
 
-func mergeProbe(previous *baseline, lat core.ProbeResult, latPresent bool, speed core.ProbeResult, speedPresent bool, now time.Time) *baseline {
-	b := &baseline{Source: "mirrorgate-probe", CheckedAt: now}
-	if latPresent && !lat.ProbedAt.IsZero() {
-		b.CheckedAt = lat.ProbedAt
+// probeErrorKind classifies a failed probe so DNS/blocked/timeout/http
+// outcomes stay distinguishable in kindResults.
+func probeErrorKind(res core.ProbeResult) string {
+	if res.Skipped {
+		return "unsupported"
 	}
-	var notes []string
-	if latPresent {
-		if lat.OK {
-			b.LatencyOK = true
-			b.LatencyMS = lat.LatencyMS
-			b.LatencyStatus = lat.StatusCode
-		} else if lat.Skipped {
-			b.LatencyError = "该镜像不支持延迟探测路径"
-		} else {
-			b.LatencyStatus = lat.StatusCode
-			b.LatencyError = lat.Error
-			notes = append(notes, "延迟探测失败: "+lat.Error)
-		}
+	if isThrottle(res.StatusCode) {
+		return "throttled"
 	}
-	if speedPresent {
-		switch {
-		case speed.OK && speed.Fallback:
-			// Raw-only/native mirrors cannot serve the archive speed probe and
-			// are probed via the small latency resource instead.
-			b.SpeedFallback = true
-			if !b.LatencyOK && speed.LatencyMS > 0 {
-				b.LatencyOK = true
-				b.LatencyMS = speed.LatencyMS
-				b.LatencyStatus = speed.StatusCode
-			}
-		case speed.OK:
-			b.SpeedOK = true
-			b.SpeedBps = speed.SpeedBps
-			b.SpeedStatus = speed.StatusCode
-		case speed.Skipped:
-			b.SpeedError = "该镜像不支持速度探测路径"
-		default:
-			b.SpeedStatus = speed.StatusCode
-			b.SpeedError = speed.Error
-			notes = append(notes, "速度探测失败: "+speed.Error)
-		}
+	if res.StatusCode > 0 {
+		return "http"
 	}
-	b.OK = b.LatencyOK || b.SpeedOK
+	msg := strings.ToLower(res.Error)
+	if strings.Contains(msg, "timeout") || strings.Contains(msg, "超时") || strings.Contains(msg, "deadline") {
+		return "timeout"
+	}
+	return "network"
+}
+
+func probeKindResult(kind string, mode string, res core.ProbeResult) *kindResult {
+	k := &kindResult{Kind: kind, Source: "mirrorgate-probe", Verification: "single"}
 	switch {
-	case b.OK && b.LatencyOK && (b.SpeedOK || b.SpeedFallback):
-		b.Status = "ok"
-		b.Reliability = 1
-		if b.SpeedFallback {
+	case res.Skipped:
+		k.Status = "unknown"
+		k.Reachable = false
+		k.Error = "该镜像不支持" + mode + "探测路径"
+		k.ErrorKind = "unsupported"
+	case res.OK:
+		k.Status = "ok"
+		k.OK = true
+		k.Reachable = true
+		k.LatencyMS = res.LatencyMS
+		k.SpeedBps = res.SpeedBps
+	case isThrottle(res.StatusCode):
+		k.Status = "throttled"
+		k.Reachable = true
+		k.Throttled = true
+		k.Error = res.Error
+		if k.Error == "" {
+			k.Error = fmt.Sprintf("HTTP %d（被限流/拒绝）", res.StatusCode)
+		}
+		k.ErrorKind = "throttled"
+	default:
+		k.Status = "failed"
+		k.Reachable = res.StatusCode > 0
+		k.Error = res.Error
+		if k.Error == "" && res.StatusCode > 0 {
+			k.Error = fmt.Sprintf("HTTP %d", res.StatusCode)
+		}
+		if k.Error == "" {
+			k.Error = "探测失败"
+		}
+		k.ErrorKind = probeErrorKind(res)
+	}
+	return k
+}
+
+func mergeProbe(previous *baseline, lat core.ProbeResult, latPresent bool, speed core.ProbeResult, speedPresent bool, now time.Time) *baseline {
+	checkedAt := now
+	if latPresent && !lat.ProbedAt.IsZero() {
+		checkedAt = lat.ProbedAt
+	}
+	checkedAt = checkedAt.UTC()
+
+	// Latency uses the fixed raw sample; the speed sample exercises the
+	// release/archive route. Record them as separate single-point kinds so a
+	// working archive route never hides a broken raw route (and vice versa).
+	kindResults := map[string]*kindResult{}
+	if latPresent {
+		kindResults["raw"] = probeKindResult("raw", "延迟", lat)
+	}
+	fallback := false
+	if speedPresent {
+		if speed.OK && speed.Fallback {
+			// The mirror cannot serve the speed route; the engine fell back to
+			// the raw latency sample. Keep that explicit instead of claiming an
+			// archive result that was never measured.
+			fallback = true
+		} else {
+			kindResults["archive"] = probeKindResult("archive", "速度", speed)
+		}
+	}
+	entry := monitorBaselineEntry{Source: "mirrorgate-probe", CheckedAt: checkedAt.UnixMilli()}
+	b := overallFromKinds(kindResults, entry, nil)
+	if fallback {
+		b.SpeedFallback = true
+		if b.Status == "ok" {
 			b.Reliability = 0.7
 		}
-	case b.OK:
-		b.Status = "degraded"
-		b.Reliability = 0.55
-	case isThrottle(b.LatencyStatus) || isThrottle(b.SpeedStatus):
-		b.Status = "throttled"
-		b.Reliability = 0
-	case b.LatencyError == "" && b.SpeedError == "":
-		b.Status = "unknown"
-		b.Reliability = 0
-	default:
-		b.Status = "failed"
-		b.Reliability = 0
-	}
-	b.Note = strings.Join(notes, "；")
-	if len(b.Note) > 240 {
-		b.Note = b.Note[:240]
-	}
-	if !b.OK && previous != nil && previous.OK {
-		// Keep provenance of an earlier observation without pretending it is current.
-		if b.Note == "" {
-			b.Note = "此前来源(" + previous.Source + ")曾标记可用；本次未通过"
+		if speed.LatencyMS > 0 {
+			b.LatencyMS = speed.LatencyMS
 		}
+	}
+	// Keep provenance when a previously usable baseline failed this pass.
+	if !b.OK && previous != nil && previous.OK && b.Note == "" {
+		b.Note = "此前来源(" + previous.Source + ")曾标记可用；本次未通过"
 	}
 	return b
 }

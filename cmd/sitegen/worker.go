@@ -37,7 +37,7 @@ func rankMirrorsForWorker(mirrors []*siteMirror) []workerMirror {
 	all := make([]metrics, 0, len(mirrors))
 	minLatency, maxSpeed, maxPriority := 0.0, 0.0, 0
 	for _, m := range mirrors {
-		if m.OfflineSince != "" {
+		if isMirrorOffline(m) {
 			continue
 		}
 		x := metrics{entry: m, rel: 0.3, usable: true}
