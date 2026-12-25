@@ -491,14 +491,29 @@
     return baseStatus === "ok" ? "ok" : "degraded";
   }
 
-  function normalizeMirror(m, region) {
+  // The monitor probes two buckets: raw files vs release/archive downloads.
+  // release/codeload URLs are archive-kind evidence for this purpose.
+  function kindBucket(kind) {
+    if (!kind) return "";
+    if (kind === "raw") return "raw";
+    if (kind === "archive" || kind === "release" || kind === "codeload") return "archive";
+    return kind;
+  }
+
+  function normalizeMirror(m, region, kind) {
     const b = m.baseline || null;
-    const status = b && b.status ? b.status : "unknown";
-    // Region-aware baseline: prefer the visitor's region metrics when the data
-    // has a per-region breakdown (and the region is one we measured). Regions
-    // with no probes (e.g. 东北 today) fall back to the national aggregate.
+    // Per-kind verdicts (raw vs release/archive) are authoritative when present:
+    // chenc/free.cn serve downloads/archives but not raw, so a raw request must
+    // not inherit the archive baseline's "usable" status.
+    const bucket = kindBucket(kind);
+    const kr = b && b.kindResults && bucket && b.kindResults[bucket] ? b.kindResults[bucket] : null;
+    const status = kr && kr.status ? kr.status : (b && b.status ? b.status : "unknown");
+    // Globalping regions are multi-vantage evidence for the ARCHIVE kind only;
+    // never apply them to raw/git/web kinds (the old single-point/multi-point
+    // contradiction came from mixing them).
+    const archiveLike = !kind || bucket === "archive";
     let rgLat = 0, rgRel = null, rgSpeed = 0;
-    if (region && region !== "全国" && b && b.regions) {
+    if (archiveLike && region && region !== "全国" && b && b.regions) {
       const rg = b.regions[region];
       if (rg) {
         if (rg.latencyOk && rg.latencyMs > 0) rgLat = rg.latencyMs;
@@ -506,19 +521,30 @@
         if (rg.speedOk && rg.speedBps > 0) rgSpeed = rg.speedBps;
       }
     }
-    const natLat = b && b.latencyOk && b.latencyMs > 0 ? b.latencyMs : ((status === "ok" || status === "degraded") && b && b.latencyMs > 0 ? b.latencyMs : 0);
-    const natRel = b && typeof b.reliability === "number" && b.reliability > 0
-      ? b.reliability
-      : (status === "ok" ? 1 : status === "degraded" ? 0.55 : status === "unknown" ? 0.3 : 0);
+    let natLat, natRel, natSpeed;
+    if (kr) {
+      natLat = kr.latencyMs > 0 ? kr.latencyMs : 0;
+      natRel = kr.ok ? 1 : (kr.status === "degraded" ? 0.55 : 0);
+      natSpeed = kr.speedBps > 0 ? kr.speedBps : 0;
+    } else {
+      natLat = b && b.latencyOk && b.latencyMs > 0 ? b.latencyMs : ((status === "ok" || status === "degraded") && b && b.latencyMs > 0 ? b.latencyMs : 0);
+      natRel = b && typeof b.reliability === "number" && b.reliability > 0
+        ? b.reliability
+        : (status === "ok" ? 1 : status === "degraded" ? 0.55 : status === "unknown" ? 0.3 : 0);
+      natSpeed = b && b.speedBps > 0 ? b.speedBps : 0;
+    }
+    const rgRelActual = archiveLike ? rgRel : null;
+    const rgSpeedActual = archiveLike ? rgSpeed : 0;
+    const rgLatActual = archiveLike ? rgLat : 0;
     return {
       mirror: m,
       baseline: b,
       baseStatus: status,
-      rel: rgRel != null ? rgRel : natRel,
-      lat: rgLat > 0 ? rgLat : natLat,
-      speed: rgSpeed > 0 ? rgSpeed : (b && b.speedBps > 0 ? b.speedBps : 0),
+      rel: rgRelActual != null ? rgRelActual : natRel,
+      lat: rgLatActual > 0 ? rgLatActual : natLat,
+      speed: rgSpeedActual > 0 ? rgSpeedActual : natSpeed,
       // Track which baseline was actually used (for the "region" label).
-      baselineRegion: rgLat > 0 || rgRel != null || rgSpeed > 0 ? region : (b && b.regions ? "全国" : ""),
+      baselineRegion: rgLatActual > 0 || rgRelActual != null || rgSpeedActual > 0 ? region : (b && b.regions ? "全国" : ""),
     };
   }
 
@@ -548,7 +574,7 @@
       }
       if (!url) continue;
 
-      const n = normalizeMirror(m, input.region);
+      const n = normalizeMirror(m, input.region, info.kind);
       let { baseStatus, rel, lat, speed } = n;
       let health = baseStatus;
       let localUsed = false;
@@ -620,6 +646,7 @@
       rows.push({
         mirror: m,
         url: url,
+        kind: info.kind,
         baseline: n.baseline,
         baseStatus: baseStatus,
         local: local,
