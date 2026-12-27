@@ -56,8 +56,85 @@ func BuiltinMirrors() ([]Mirror, error) {
 }
 
 // DefaultMirrorKinds are the kinds supported by a generic prefix mirror.
+// api was added in Phase 1: generic mirrors may proxy api.github.com too;
+// mirrors that cannot are filtered out by the caps.api pool filter, and
+// sensitive api requests (Authorization header) still only use AllowSensitive
+// mirrors or direct.
 func DefaultMirrorKinds() []string {
-	return []string{KindRelease, KindArchive, KindRaw, KindGit, KindWeb, KindGist, KindCodeload}
+	return []string{KindRelease, KindArchive, KindRaw, KindGit, KindWeb, KindGist, KindCodeload, KindAPI}
+}
+
+// capForKind returns the capability a URL kind requires, or "" when the kind
+// needs no capability beyond the route itself.
+func capForKind(kind string) string {
+	switch kind {
+	case KindRaw, KindGist:
+		return "raw"
+	case KindRelease, KindArchive, KindCodeload:
+		return "downloads"
+	case KindGit:
+		return "clone"
+	case KindAPI:
+		return "api"
+	case KindWeb:
+		return "browse"
+	}
+	return ""
+}
+
+func capsHas(c Caps, name string) bool {
+	switch name {
+	case "raw":
+		return c.Raw
+	case "downloads":
+		return c.Downloads
+	case "clone":
+		return c.Clone
+	case "api":
+		return c.API
+	case "browse":
+		return c.Browse
+	}
+	return false
+}
+
+func capsFromKind(c *Caps, kind string) {
+	switch kind {
+	case KindRaw, KindGist:
+		c.Raw = true
+	case KindRelease, KindArchive, KindCodeload:
+		c.Downloads = true
+	case KindGit:
+		c.Clone = true
+	case KindAPI:
+		c.API = true
+	case KindWeb:
+		c.Browse = true
+	}
+}
+
+// kindsForCaps expands an explicit capability set into its implied URL kinds.
+func kindsForCaps(c Caps) []string {
+	var out []string
+	if c.Raw {
+		out = append(out, KindRaw, KindGist)
+	}
+	if c.Downloads {
+		out = append(out, KindRelease, KindArchive, KindCodeload)
+	}
+	if c.Clone {
+		out = append(out, KindGit)
+	}
+	if c.Browse {
+		out = append(out, KindWeb)
+	}
+	if c.API {
+		out = append(out, KindAPI)
+	}
+	if len(out) == 0 {
+		return DefaultMirrorKinds()
+	}
+	return out
 }
 
 // maxMirrors bounds registry growth when importing untrusted lists.
@@ -153,17 +230,57 @@ func NormalizeMirror(m Mirror, allowInsecure bool) (Mirror, error) {
 	if len(m.Routes) > 32 {
 		return out, fmt.Errorf("%w: too many routes", ErrInvalidMirror)
 	}
+	// Capabilities: declared on the mirror and/or individual routes. When none
+	// are given they are derived from the declared kinds (legacy catalogs keep
+	// working unchanged). When caps ARE declared, every route kind must be
+	// backed by its capability (e.g. kinds contain "api" => caps.api).
+	declared := m.Caps
+	for _, rt := range m.Routes {
+		declared = declared.Or(rt.Caps)
+	}
 	out.Routes = make([]MirrorRoute, 0, len(m.Routes))
 	for i, rt := range m.Routes {
 		tpl := strings.TrimSpace(rt.Template)
 		if err := ValidateTemplate(tpl, allowInsecure); err != nil {
 			return out, fmt.Errorf("%w: route #%d: %v", ErrInvalidMirror, i, err)
 		}
-		kinds, err := normalizeKinds(rt.Kinds)
-		if err != nil {
-			return out, fmt.Errorf("%w: route #%d: %v", ErrInvalidMirror, i, err)
+		var kinds []string
+		if len(rt.Kinds) == 0 && !declared.IsZero() {
+			// A caps-only route takes exactly the kinds its caps imply.
+			routeCaps := rt.Caps
+			if routeCaps.IsZero() {
+				routeCaps = m.Caps
+			}
+			if routeCaps.IsZero() {
+				routeCaps = declared
+			}
+			kinds = kindsForCaps(routeCaps)
+		} else {
+			var err error
+			kinds, err = normalizeKinds(rt.Kinds)
+			if err != nil {
+				return out, fmt.Errorf("%w: route #%d: %v", ErrInvalidMirror, i, err)
+			}
 		}
-		out.Routes = append(out.Routes, MirrorRoute{Kinds: kinds, Template: tpl})
+		out.Routes = append(out.Routes, MirrorRoute{Kinds: kinds, Template: tpl, Caps: rt.Caps})
+	}
+	if declared.IsZero() {
+		var derived Caps
+		for _, rt := range out.Routes {
+			for _, k := range rt.Kinds {
+				capsFromKind(&derived, k)
+			}
+		}
+		out.Caps = derived
+	} else {
+		for i, rt := range out.Routes {
+			for _, k := range rt.Kinds {
+				if name := capForKind(k); name != "" && !capsHas(declared, name) {
+					return out, fmt.Errorf("%w: route #%d kind %q requires caps.%s", ErrInvalidMirror, i, k, name)
+				}
+			}
+		}
+		out.Caps = declared
 	}
 	out.Tags = normalizeTags(m.Tags)
 	return out, nil
@@ -256,7 +373,7 @@ func cloneMirror(m Mirror) Mirror {
 	if m.Routes != nil {
 		out.Routes = make([]MirrorRoute, len(m.Routes))
 		for i, rt := range m.Routes {
-			out.Routes[i] = MirrorRoute{Kinds: append([]string(nil), rt.Kinds...), Template: rt.Template}
+			out.Routes[i] = MirrorRoute{Kinds: append([]string(nil), rt.Kinds...), Template: rt.Template, Caps: rt.Caps}
 		}
 	}
 	return out

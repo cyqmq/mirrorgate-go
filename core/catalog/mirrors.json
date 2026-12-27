@@ -1,77 +1,216 @@
 {
-  "version": 2,
-  "updatedAt": "2026-12-23",
-  "note": "Community-maintained GitHub acceleration endpoints. Availability changes frequently; MirrorGate probes every enabled entry at runtime and never trusts this list blindly. Entries that were unreachable, rate limited or returning HTML landing pages during the 2026-12-23 validation pass are kept but disabled so they can be re-enabled with a config override. Use `mirrorgate mirrors import` or Config.Mirrors to extend or replace the list.",
+  "version": 3,
+  "updatedAt": "2026-12-27",
+  "note": "Community-maintained GitHub acceleration endpoints. Availability changes frequently; MirrorGate probes every enabled entry at runtime and never trusts this list blindly. 2026-12-27 expansion: entries measured usable by the monitor station were added with explicit caps (raw/downloads/browse from measured raw/archive/web kind results); clone/api are only declared where verified. Failed entries are kept but disabled so they can be re-enabled with a config override. Use `mirrorgate mirrors import` or Config.Mirrors to extend or replace the list.",
   "mirrors": [
     {
       "id": "gh-proxy-org",
       "name": "gh-proxy.org",
       "homepage": "https://gh-proxy.org/",
       "priority": 100,
-      "tags": ["prefix", "verified-2026-12"],
+      "tags": [
+        "prefix",
+        "verified-2026-12"
+      ],
       "routes": [
-        {"kinds": ["release", "archive", "raw", "git", "web", "gist", "codeload"], "template": "https://gh-proxy.org/{url}"}
-      ]
+        {
+          "kinds": [
+            "release",
+            "archive",
+            "raw",
+            "git",
+            "web",
+            "gist",
+            "codeload"
+          ],
+          "template": "https://gh-proxy.org/{url}"
+        }
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true,
+        "clone": true,
+        "browse": true
+      }
     },
     {
       "id": "gh-proxy",
       "name": "GH-Proxy",
       "homepage": "https://gh-proxy.com/",
       "priority": 95,
-      "tags": ["prefix", "verified-2026-12"],
+      "tags": [
+        "prefix",
+        "verified-2026-12"
+      ],
       "routes": [
-        {"kinds": ["release", "archive", "raw", "git", "web", "gist", "codeload"], "template": "https://gh-proxy.com/{url}"}
-      ]
+        {
+          "kinds": [
+            "release",
+            "archive",
+            "raw",
+            "git",
+            "web",
+            "gist",
+            "codeload"
+          ],
+          "template": "https://gh-proxy.com/{url}"
+        }
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true,
+        "clone": true,
+        "browse": true
+      }
     },
     {
       "id": "ghproxy-net",
       "name": "ghproxy.net",
       "homepage": "https://ghproxy.net/",
       "priority": 80,
-      "tags": ["prefix", "release", "archive"],
+      "tags": [
+        "prefix",
+        "release",
+        "archive"
+      ],
       "routes": [
-        {"kinds": ["release", "archive", "raw", "git", "web", "gist", "codeload"], "template": "https://ghproxy.net/{url}"}
-      ]
+        {
+          "kinds": [
+            "release",
+            "archive",
+            "raw",
+            "git",
+            "web",
+            "gist",
+            "codeload"
+          ],
+          "template": "https://ghproxy.net/{url}"
+        }
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true,
+        "clone": true,
+        "browse": true
+      }
     },
     {
       "id": "ghfast",
       "name": "ghfast.top",
       "homepage": "https://ghfast.top/",
       "priority": 70,
-      "tags": ["prefix", "release"],
+      "tags": [
+        "prefix",
+        "release",
+        "failed-2026-12"
+      ],
       "routes": [
-        {"kinds": ["release", "archive", "raw", "git", "web", "gist", "codeload"], "template": "https://ghfast.top/{url}"}
-      ]
+        {
+          "kinds": [
+            "release",
+            "archive",
+            "raw",
+            "git",
+            "web",
+            "gist",
+            "codeload"
+          ],
+          "template": "https://ghfast.top/{url}"
+        }
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true,
+        "clone": true,
+        "browse": true
+      },
+      "disabled": true
     },
     {
       "id": "moeyy",
       "name": "github.moeyy.xyz",
       "homepage": "https://github.moeyy.xyz/",
       "priority": 60,
-      "tags": ["prefix", "release"],
+      "tags": [
+        "prefix",
+        "release",
+        "failed-2026-12"
+      ],
       "routes": [
-        {"kinds": ["release", "archive", "raw", "git", "web", "gist", "codeload"], "template": "https://github.moeyy.xyz/{url}"}
-      ]
+        {
+          "kinds": [
+            "release",
+            "archive",
+            "raw",
+            "git",
+            "web",
+            "gist",
+            "codeload"
+          ],
+          "template": "https://github.moeyy.xyz/{url}"
+        }
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true,
+        "clone": true,
+        "browse": true
+      },
+      "disabled": true
     },
     {
       "id": "raw-gitmirror",
       "name": "raw.gitmirror.com",
       "homepage": "https://raw.gitmirror.com/",
       "priority": 50,
-      "tags": ["native", "raw"],
+      "tags": [
+        "native",
+        "raw",
+        "failed-2026-12"
+      ],
       "routes": [
-        {"kinds": ["raw"], "template": "https://raw.gitmirror.com/{owner}/{repo}/{ref}/{path}"}
-      ]
+        {
+          "kinds": [
+            "raw"
+          ],
+          "template": "https://raw.gitmirror.com/{owner}/{repo}/{ref}/{path}"
+        }
+      ],
+      "caps": {
+        "raw": true
+      },
+      "disabled": true
     },
     {
       "id": "hub-gitmirror",
       "name": "hub.gitmirror.com",
       "homepage": "https://hub.gitmirror.com/",
       "priority": 45,
-      "tags": ["prefix"],
+      "tags": [
+        "prefix",
+        "failed-2026-12"
+      ],
       "routes": [
-        {"kinds": ["release", "archive", "raw", "git", "web", "gist", "codeload"], "template": "https://hub.gitmirror.com/{url}"}
-      ]
+        {
+          "kinds": [
+            "release",
+            "archive",
+            "raw",
+            "git",
+            "web",
+            "gist",
+            "codeload"
+          ],
+          "template": "https://hub.gitmirror.com/{url}"
+        }
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true,
+        "clone": true,
+        "browse": true
+      },
+      "disabled": true
     },
     {
       "id": "ghproxy-vip",
@@ -79,10 +218,30 @@
       "homepage": "https://ghproxy.vip/",
       "priority": 6,
       "disabled": true,
-      "tags": ["prefix", "unverified"],
+      "tags": [
+        "prefix",
+        "unverified"
+      ],
       "routes": [
-        {"kinds": ["release", "archive", "raw", "git", "web", "gist", "codeload"], "template": "https://ghproxy.vip/{url}"}
-      ]
+        {
+          "kinds": [
+            "release",
+            "archive",
+            "raw",
+            "git",
+            "web",
+            "gist",
+            "codeload"
+          ],
+          "template": "https://ghproxy.vip/{url}"
+        }
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true,
+        "clone": true,
+        "browse": true
+      }
     },
     {
       "id": "ghproxy-homeboyc",
@@ -90,10 +249,30 @@
       "homepage": "https://ghproxy.homeboyc.cn/",
       "priority": 5,
       "disabled": true,
-      "tags": ["prefix", "disabled-403"],
+      "tags": [
+        "prefix",
+        "disabled-403"
+      ],
       "routes": [
-        {"kinds": ["release", "archive", "raw", "git", "web", "gist", "codeload"], "template": "https://ghproxy.homeboyc.cn/{url}"}
-      ]
+        {
+          "kinds": [
+            "release",
+            "archive",
+            "raw",
+            "git",
+            "web",
+            "gist",
+            "codeload"
+          ],
+          "template": "https://ghproxy.homeboyc.cn/{url}"
+        }
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true,
+        "clone": true,
+        "browse": true
+      }
     },
     {
       "id": "ghproxy-cc",
@@ -101,10 +280,30 @@
       "homepage": "https://ghproxy.cc/",
       "priority": 4,
       "disabled": true,
-      "tags": ["prefix", "unverified"],
+      "tags": [
+        "prefix",
+        "unverified"
+      ],
       "routes": [
-        {"kinds": ["release", "archive", "raw", "git", "web", "gist", "codeload"], "template": "https://ghproxy.cc/{url}"}
-      ]
+        {
+          "kinds": [
+            "release",
+            "archive",
+            "raw",
+            "git",
+            "web",
+            "gist",
+            "codeload"
+          ],
+          "template": "https://ghproxy.cc/{url}"
+        }
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true,
+        "clone": true,
+        "browse": true
+      }
     },
     {
       "id": "ghproxy-link",
@@ -112,10 +311,30 @@
       "homepage": "https://ghproxy.link/",
       "priority": 3,
       "disabled": true,
-      "tags": ["prefix", "disabled-html"],
+      "tags": [
+        "prefix",
+        "disabled-html"
+      ],
       "routes": [
-        {"kinds": ["release", "archive", "raw", "git", "web", "gist", "codeload"], "template": "https://ghproxy.link/{url}"}
-      ]
+        {
+          "kinds": [
+            "release",
+            "archive",
+            "raw",
+            "git",
+            "web",
+            "gist",
+            "codeload"
+          ],
+          "template": "https://ghproxy.link/{url}"
+        }
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true,
+        "clone": true,
+        "browse": true
+      }
     },
     {
       "id": "ddlc",
@@ -123,10 +342,30 @@
       "homepage": "https://gh.ddlc.top/",
       "priority": 2,
       "disabled": true,
-      "tags": ["prefix", "disabled-429"],
+      "tags": [
+        "prefix",
+        "disabled-429"
+      ],
       "routes": [
-        {"kinds": ["release", "archive", "raw", "git", "web", "gist", "codeload"], "template": "https://gh.ddlc.top/{url}"}
-      ]
+        {
+          "kinds": [
+            "release",
+            "archive",
+            "raw",
+            "git",
+            "web",
+            "gist",
+            "codeload"
+          ],
+          "template": "https://gh.ddlc.top/{url}"
+        }
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true,
+        "clone": true,
+        "browse": true
+      }
     },
     {
       "id": "llkk",
@@ -134,10 +373,30 @@
       "homepage": "https://gh.llkk.cc/",
       "priority": 2,
       "disabled": true,
-      "tags": ["prefix", "unverified"],
+      "tags": [
+        "prefix",
+        "unverified"
+      ],
       "routes": [
-        {"kinds": ["release", "archive", "raw", "git", "web", "gist", "codeload"], "template": "https://gh.llkk.cc/{url}"}
-      ]
+        {
+          "kinds": [
+            "release",
+            "archive",
+            "raw",
+            "git",
+            "web",
+            "gist",
+            "codeload"
+          ],
+          "template": "https://gh.llkk.cc/{url}"
+        }
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true,
+        "clone": true,
+        "browse": true
+      }
     },
     {
       "id": "ghproxy-cfd",
@@ -145,9 +404,799 @@
       "homepage": "https://ghproxy.cfd/",
       "priority": 1,
       "disabled": true,
-      "tags": ["prefix", "disabled-html"],
+      "tags": [
+        "prefix",
+        "disabled-html"
+      ],
       "routes": [
-        {"kinds": ["release", "archive", "raw", "git", "web", "gist", "codeload"], "template": "https://ghproxy.cfd/{url}"}
+        {
+          "kinds": [
+            "release",
+            "archive",
+            "raw",
+            "git",
+            "web",
+            "gist",
+            "codeload"
+          ],
+          "template": "https://ghproxy.cfd/{url}"
+        }
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true,
+        "clone": true,
+        "browse": true
+      }
+    },
+    {
+      "id": "git.yylx.win",
+      "name": "git.yylx.win",
+      "homepage": "https://git.yylx.win/",
+      "priority": 50,
+      "tags": [
+        "prefix",
+        "measured-2026-12"
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true
+      },
+      "routes": [
+        {
+          "kinds": [
+            "raw",
+            "gist",
+            "release",
+            "archive",
+            "codeload"
+          ],
+          "template": "https://git.yylx.win/{url}",
+          "caps": {
+            "raw": true,
+            "downloads": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "gh.monlor.com",
+      "name": "gh.monlor.com",
+      "homepage": "https://gh.monlor.com/",
+      "priority": 50,
+      "tags": [
+        "prefix",
+        "measured-2026-12"
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true
+      },
+      "routes": [
+        {
+          "kinds": [
+            "raw",
+            "gist",
+            "release",
+            "archive",
+            "codeload"
+          ],
+          "template": "https://gh.monlor.com/{url}",
+          "caps": {
+            "raw": true,
+            "downloads": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "fastgit.cc",
+      "name": "fastgit.cc",
+      "homepage": "https://fastgit.cc/",
+      "priority": 50,
+      "tags": [
+        "prefix",
+        "measured-2026-12"
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true
+      },
+      "routes": [
+        {
+          "kinds": [
+            "raw",
+            "gist",
+            "release",
+            "archive",
+            "codeload"
+          ],
+          "template": "https://fastgit.cc/{url}",
+          "caps": {
+            "raw": true,
+            "downloads": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "getgit.love8yun.eu.org",
+      "name": "getgit.love8yun.eu.org",
+      "homepage": "https://getgit.love8yun.eu.org/",
+      "priority": 50,
+      "tags": [
+        "prefix",
+        "measured-2026-12"
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true
+      },
+      "routes": [
+        {
+          "kinds": [
+            "raw",
+            "gist",
+            "release",
+            "archive",
+            "codeload"
+          ],
+          "template": "https://getgit.love8yun.eu.org/{url}",
+          "caps": {
+            "raw": true,
+            "downloads": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "777.z321.cc.cd",
+      "name": "777.z321.cc.cd",
+      "homepage": "https://777.z321.cc.cd/",
+      "priority": 50,
+      "tags": [
+        "prefix",
+        "measured-2026-12"
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true,
+        "browse": true
+      },
+      "routes": [
+        {
+          "kinds": [
+            "raw",
+            "gist",
+            "release",
+            "archive",
+            "codeload",
+            "web"
+          ],
+          "template": "https://777.z321.cc.cd/{url}",
+          "caps": {
+            "raw": true,
+            "downloads": true,
+            "browse": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "cdn.akaere.online",
+      "name": "cdn.akaere.online",
+      "homepage": "https://cdn.akaere.online/",
+      "priority": 50,
+      "tags": [
+        "prefix",
+        "measured-2026-12"
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true,
+        "browse": true
+      },
+      "routes": [
+        {
+          "kinds": [
+            "raw",
+            "gist",
+            "release",
+            "archive",
+            "codeload",
+            "web"
+          ],
+          "template": "https://cdn.akaere.online/{url}",
+          "caps": {
+            "raw": true,
+            "downloads": true,
+            "browse": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "g.z321.cc.cd",
+      "name": "g.z321.cc.cd",
+      "homepage": "https://g.z321.cc.cd/",
+      "priority": 50,
+      "tags": [
+        "prefix",
+        "measured-2026-12"
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true
+      },
+      "routes": [
+        {
+          "kinds": [
+            "raw",
+            "gist",
+            "release",
+            "archive",
+            "codeload"
+          ],
+          "template": "https://g.z321.cc.cd/{url}",
+          "caps": {
+            "raw": true,
+            "downloads": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "api.gitproxy.dev",
+      "name": "api.gitproxy.dev",
+      "homepage": "https://api.gitproxy.dev/",
+      "priority": 50,
+      "tags": [
+        "prefix",
+        "measured-2026-12"
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true
+      },
+      "routes": [
+        {
+          "kinds": [
+            "raw",
+            "gist",
+            "release",
+            "archive",
+            "codeload"
+          ],
+          "template": "https://api.gitproxy.dev/{url}",
+          "caps": {
+            "raw": true,
+            "downloads": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "gh.07150721.xyz",
+      "name": "gh.07150721.xyz",
+      "homepage": "https://gh.07150721.xyz/",
+      "priority": 50,
+      "tags": [
+        "prefix",
+        "measured-2026-12"
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true
+      },
+      "routes": [
+        {
+          "kinds": [
+            "raw",
+            "gist",
+            "release",
+            "archive",
+            "codeload"
+          ],
+          "template": "https://gh.07150721.xyz/{url}",
+          "caps": {
+            "raw": true,
+            "downloads": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "cdn.gh-proxy.com",
+      "name": "cdn.gh-proxy.com",
+      "homepage": "https://cdn.gh-proxy.com/",
+      "priority": 50,
+      "tags": [
+        "prefix",
+        "measured-2026-12"
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true,
+        "browse": true
+      },
+      "routes": [
+        {
+          "kinds": [
+            "raw",
+            "gist",
+            "release",
+            "archive",
+            "codeload",
+            "web"
+          ],
+          "template": "https://cdn.gh-proxy.com/{url}",
+          "caps": {
+            "raw": true,
+            "downloads": true,
+            "browse": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "gh.noki.icu",
+      "name": "gh.noki.icu",
+      "homepage": "https://gh.noki.icu/",
+      "priority": 30,
+      "tags": [
+        "prefix",
+        "degraded-2026-12"
+      ],
+      "caps": {
+        "downloads": true
+      },
+      "routes": [
+        {
+          "kinds": [
+            "release",
+            "archive",
+            "codeload"
+          ],
+          "template": "https://gh.noki.icu/{url}",
+          "caps": {
+            "downloads": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "xsadwsd.kdns.fr",
+      "name": "xsadwsd.kdns.fr",
+      "homepage": "https://xsadwsd.kdns.fr/",
+      "priority": 50,
+      "tags": [
+        "prefix",
+        "measured-2026-12"
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true,
+        "browse": true
+      },
+      "routes": [
+        {
+          "kinds": [
+            "raw",
+            "gist",
+            "release",
+            "archive",
+            "codeload",
+            "web"
+          ],
+          "template": "https://xsadwsd.kdns.fr/{url}",
+          "caps": {
+            "raw": true,
+            "downloads": true,
+            "browse": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "gh.sixyin.com",
+      "name": "gh.sixyin.com",
+      "homepage": "https://gh.sixyin.com/",
+      "priority": 50,
+      "tags": [
+        "prefix",
+        "measured-2026-12"
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true
+      },
+      "routes": [
+        {
+          "kinds": [
+            "raw",
+            "gist",
+            "release",
+            "archive",
+            "codeload"
+          ],
+          "template": "https://gh.sixyin.com/{url}",
+          "caps": {
+            "raw": true,
+            "downloads": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "github.tbap.top",
+      "name": "github.tbap.top",
+      "homepage": "https://github.tbap.top/",
+      "priority": 50,
+      "tags": [
+        "prefix",
+        "measured-2026-12"
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true
+      },
+      "routes": [
+        {
+          "kinds": [
+            "raw",
+            "gist",
+            "release",
+            "archive",
+            "codeload"
+          ],
+          "template": "https://github.tbap.top/{url}",
+          "caps": {
+            "raw": true,
+            "downloads": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "gh.dpik.top",
+      "name": "gh.dpik.top",
+      "homepage": "https://gh.dpik.top/",
+      "priority": 50,
+      "tags": [
+        "prefix",
+        "measured-2026-12"
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true
+      },
+      "routes": [
+        {
+          "kinds": [
+            "raw",
+            "gist",
+            "release",
+            "archive",
+            "codeload"
+          ],
+          "template": "https://gh.dpik.top/{url}",
+          "caps": {
+            "raw": true,
+            "downloads": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "free.cn.eu.org",
+      "name": "free.cn.eu.org",
+      "homepage": "https://free.cn.eu.org/",
+      "priority": 30,
+      "tags": [
+        "prefix",
+        "degraded-2026-12"
+      ],
+      "caps": {
+        "downloads": true
+      },
+      "routes": [
+        {
+          "kinds": [
+            "release",
+            "archive",
+            "codeload"
+          ],
+          "template": "https://free.cn.eu.org/{url}",
+          "caps": {
+            "downloads": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "github.ednovas.xyz",
+      "name": "github.ednovas.xyz",
+      "homepage": "https://github.ednovas.xyz/",
+      "priority": 30,
+      "tags": [
+        "prefix",
+        "degraded-2026-12"
+      ],
+      "caps": {
+        "downloads": true
+      },
+      "routes": [
+        {
+          "kinds": [
+            "release",
+            "archive",
+            "codeload"
+          ],
+          "template": "https://github.ednovas.xyz/{url}",
+          "caps": {
+            "downloads": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "git.669966.xyz",
+      "name": "git.669966.xyz",
+      "homepage": "https://git.669966.xyz/",
+      "priority": 50,
+      "tags": [
+        "prefix",
+        "measured-2026-12"
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true
+      },
+      "routes": [
+        {
+          "kinds": [
+            "raw",
+            "gist",
+            "release",
+            "archive",
+            "codeload"
+          ],
+          "template": "https://git.669966.xyz/{url}",
+          "caps": {
+            "raw": true,
+            "downloads": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "g.blfrp.cn",
+      "name": "g.blfrp.cn",
+      "homepage": "https://g.blfrp.cn/",
+      "priority": 50,
+      "tags": [
+        "prefix",
+        "measured-2026-12"
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true
+      },
+      "routes": [
+        {
+          "kinds": [
+            "raw",
+            "gist",
+            "release",
+            "archive",
+            "codeload"
+          ],
+          "template": "https://g.blfrp.cn/{url}",
+          "caps": {
+            "raw": true,
+            "downloads": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "ghproxy.felicity.land",
+      "name": "ghproxy.felicity.land",
+      "homepage": "https://ghproxy.felicity.land/",
+      "priority": 50,
+      "tags": [
+        "prefix",
+        "measured-2026-12"
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true
+      },
+      "routes": [
+        {
+          "kinds": [
+            "raw",
+            "gist",
+            "release",
+            "archive",
+            "codeload"
+          ],
+          "template": "https://ghproxy.felicity.land/{url}",
+          "caps": {
+            "raw": true,
+            "downloads": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "github.chenc.dev",
+      "name": "github.chenc.dev",
+      "homepage": "https://github.chenc.dev/",
+      "priority": 30,
+      "tags": [
+        "prefix",
+        "degraded-2026-12"
+      ],
+      "caps": {
+        "downloads": true
+      },
+      "routes": [
+        {
+          "kinds": [
+            "release",
+            "archive",
+            "codeload"
+          ],
+          "template": "https://github.chenc.dev/{url}",
+          "caps": {
+            "downloads": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "github.cnxiaobai.com",
+      "name": "github.cnxiaobai.com",
+      "homepage": "https://github.cnxiaobai.com/",
+      "priority": 50,
+      "tags": [
+        "prefix",
+        "measured-2026-12"
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true
+      },
+      "routes": [
+        {
+          "kinds": [
+            "raw",
+            "gist",
+            "release",
+            "archive",
+            "codeload"
+          ],
+          "template": "https://github.cnxiaobai.com/{url}",
+          "caps": {
+            "raw": true,
+            "downloads": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "gitproxy.127731.xyz",
+      "name": "gitproxy.127731.xyz",
+      "homepage": "https://gitproxy.127731.xyz/",
+      "priority": 50,
+      "tags": [
+        "prefix",
+        "measured-2026-12"
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true
+      },
+      "routes": [
+        {
+          "kinds": [
+            "raw",
+            "gist",
+            "release",
+            "archive",
+            "codeload"
+          ],
+          "template": "https://gitproxy.127731.xyz/{url}",
+          "caps": {
+            "raw": true,
+            "downloads": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "ghproxy.monkeyray.net",
+      "name": "ghproxy.monkeyray.net",
+      "homepage": "https://ghproxy.monkeyray.net/",
+      "priority": 50,
+      "tags": [
+        "prefix",
+        "measured-2026-12"
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true
+      },
+      "routes": [
+        {
+          "kinds": [
+            "raw",
+            "gist",
+            "release",
+            "archive",
+            "codeload"
+          ],
+          "template": "https://ghproxy.monkeyray.net/{url}",
+          "caps": {
+            "raw": true,
+            "downloads": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "gh.nxnow.top",
+      "name": "gh.nxnow.top",
+      "homepage": "https://gh.nxnow.top/",
+      "priority": 50,
+      "tags": [
+        "prefix",
+        "measured-2026-12"
+      ],
+      "caps": {
+        "raw": true,
+        "downloads": true
+      },
+      "routes": [
+        {
+          "kinds": [
+            "raw",
+            "gist",
+            "release",
+            "archive",
+            "codeload"
+          ],
+          "template": "https://gh.nxnow.top/{url}",
+          "caps": {
+            "raw": true,
+            "downloads": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "jsdelivr",
+      "name": "jsDelivr (GitHub raw CDN)",
+      "homepage": "https://cdn.jsdelivr.net/gh/",
+      "priority": 70,
+      "tags": [
+        "raw-cdn",
+        "verified-2026-12"
+      ],
+      "caps": {
+        "raw": true
+      },
+      "routes": [
+        {
+          "kinds": [
+            "raw"
+          ],
+          "template": "https://cdn.jsdelivr.net/gh/{owner}/{repo}@{ref}/{path}",
+          "caps": {
+            "raw": true
+          }
+        }
       ]
     }
   ]

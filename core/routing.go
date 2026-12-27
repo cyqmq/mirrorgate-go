@@ -35,8 +35,36 @@ func isScoringPreset(effective string) bool {
 	return false
 }
 
+// Purpose pools (Phase 1): candidate filtering + weight preset, layered on top
+// of the existing scoring core. A kind maps to a pool; pools that need a
+// capability (clone/browse/api) only consider mirrors whose Caps declare it.
+const (
+	poolSpeed   = "speed"
+	poolLatency = "latency"
+	poolClone   = "clone"
+	poolBrowse  = "browse"
+	poolAPI     = "api"
+)
+
+// kindPool maps a URL kind to its routing pool.
+func kindPool(kind string) string {
+	switch kind {
+	case KindRelease, KindArchive, KindCodeload:
+		return poolSpeed
+	case KindRaw, KindGist:
+		return poolLatency
+	case KindGit:
+		return poolClone
+	case KindWeb:
+		return poolBrowse
+	case KindAPI:
+		return poolAPI
+	}
+	return poolLatency
+}
+
 func isSpeedKind(kind string) bool {
-	return kind == KindRelease || kind == KindArchive || kind == KindCodeload
+	return kindPool(kind) == poolSpeed
 }
 
 // chooseEffective resolves "auto" to a concrete scoring preset for kind and
@@ -220,8 +248,15 @@ func (e *Engine) buildCandidates(info URLInfo, strategy string, opts RouteOption
 		h := e.healthSnapshot(m.ID)
 		fillCandidateHealth(c, h)
 		target, routeOK, routeReason := MatchRoute(m, info, false)
+		// Capability pool filter: git only from clone-capable mirrors, web HTML
+		// only from browse-capable mirrors, api only from api-capable mirrors.
 		if routeOK {
-			c.URL = target
+			if name := capForKind(info.Kind); name != "" && !capsHas(m.Caps, name) {
+				routeOK = false
+				routeReason = fmt.Sprintf("mirror lacks caps.%s required for kind %s", name, info.Kind)
+			} else {
+				c.URL = target
+			}
 		}
 		open := isCircuitOpen(h, now)
 		switch {

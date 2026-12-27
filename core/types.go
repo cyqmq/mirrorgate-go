@@ -174,10 +174,38 @@ type ResolvedConfig struct {
 	Probe           ResolvedProbeConfig `json:"probe"`
 }
 
+// Caps describes what a mirror can actually do, complementing the URL kinds.
+// Browse distinguishes a full-site mirror (can proxy HTML pages) from a
+// prefix-only proxy; API marks API acceleration; Clone marks Smart HTTP.
+type Caps struct {
+	Raw       bool `json:"raw,omitempty"`
+	Downloads bool `json:"downloads,omitempty"`
+	Clone     bool `json:"clone,omitempty"`
+	API       bool `json:"api,omitempty"`
+	Browse    bool `json:"browse,omitempty"`
+}
+
+// IsZero reports whether no capability is declared.
+func (c Caps) IsZero() bool {
+	return !c.Raw && !c.Downloads && !c.Clone && !c.API && !c.Browse
+}
+
+// Or returns the union of two capability sets.
+func (c Caps) Or(o Caps) Caps {
+	return Caps{
+		Raw:       c.Raw || o.Raw,
+		Downloads: c.Downloads || o.Downloads,
+		Clone:     c.Clone || o.Clone,
+		API:       c.API || o.API,
+		Browse:    c.Browse || o.Browse,
+	}
+}
+
 // MirrorRoute maps one or more URL kinds to a target URL template.
 type MirrorRoute struct {
 	Kinds    []string `json:"kinds"`
 	Template string   `json:"template"`
+	Caps     Caps     `json:"caps,omitempty"`
 }
 
 // Mirror describes one GitHub acceleration endpoint (or a native mirror).
@@ -190,6 +218,7 @@ type Mirror struct {
 	AllowSensitive bool          `json:"allowSensitive,omitempty"`
 	Disabled       bool          `json:"disabled,omitempty"`
 	Tags           []string      `json:"tags,omitempty"`
+	Caps           Caps          `json:"caps,omitempty"`
 	Routes         []MirrorRoute `json:"routes"`
 }
 
