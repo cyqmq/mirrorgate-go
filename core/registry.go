@@ -153,38 +153,7 @@ type Registry struct {
 // NewRegistry builds a registry from the built-in catalog and overrides.
 // Overrides replace entries with the same ID and append new ones.
 func NewRegistry(allowInsecure, disableBuiltin bool, overrides []Mirror) (*Registry, error) {
-	r := &Registry{index: map[string]int{}, allowInsecure: allowInsecure}
-	var base []Mirror
-	if !disableBuiltin {
-		b, err := BuiltinMirrors()
-		if err != nil {
-			return nil, err
-		}
-		base = b
-	}
-	for _, m := range base {
-		nm, err := NormalizeMirror(m, allowInsecure)
-		if err != nil {
-			return nil, fmt.Errorf("builtin mirror %q: %w", m.ID, err)
-		}
-		if err := r.appendLocked(nm, true); err != nil {
-			return nil, err
-		}
-	}
-	for i, m := range overrides {
-		nm, err := NormalizeMirror(m, allowInsecure)
-		if err != nil {
-			return nil, fmt.Errorf("config mirror #%d (%q): %w", i, m.ID, err)
-		}
-		if idx, ok := r.index[nm.ID]; ok {
-			r.mirrors[idx] = nm
-		} else {
-			if err := r.appendLocked(nm, false); err != nil {
-				return nil, err
-			}
-		}
-	}
-	return r, nil
+	return newRegistryLayers(allowInsecure, disableBuiltin, overrides)
 }
 
 func (r *Registry) appendLocked(m Mirror, builtin bool) error {

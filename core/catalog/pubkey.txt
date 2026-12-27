@@ -1,0 +1,5 @@
+# MirrorGate catalog signing public key (ed25519).
+# keyId
+mg-catalog-2026-12
+# base64 raw ed25519 public key
+BiJc0zgKTaF1V70pDkEd9svUoMALDewTSauUX9UoAyQ=

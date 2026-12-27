@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
@@ -21,8 +22,10 @@ import (
 type Engine struct {
 	cfg       ResolvedConfig
 	rawConfig Config
-	reg       *Registry
 	client    *http.Client
+
+	regMu sync.RWMutex
+	reg   *Registry
 
 	mu        sync.RWMutex
 	health    map[string]*MirrorHealth
@@ -31,15 +34,49 @@ type Engine struct {
 
 	saveMu      sync.Mutex
 	lastSaveErr error
+
+	// Remote catalog state (Phase 2).
+	catalogMu            sync.Mutex
+	catalogRemote        []Mirror
+	catalogMeta          CatalogMeta
+	catalogETags         map[string]string
+	catalogSource        string
+	catalogErr           string
+	catalogFetchedAt     time.Time
+	catalogKeyOverride   ed25519.PublicKey
+	catalogKeyIDOverride string
+}
+
+func (e *Engine) registry() *Registry {
+	e.regMu.RLock()
+	r := e.reg
+	e.regMu.RUnlock()
+	return r
+}
+
+func (e *Engine) setRegistry(r *Registry) {
+	e.regMu.Lock()
+	e.reg = r
+	e.regMu.Unlock()
+}
+
+// rebuildRegistry recreates the registry from builtin → remote catalog →
+// config overrides. Config overrides always take precedence.
+func (e *Engine) rebuildRegistry() error {
+	e.catalogMu.Lock()
+	remote := append([]Mirror(nil), e.catalogRemote...)
+	e.catalogMu.Unlock()
+	reg, err := newRegistryLayers(e.cfg.AllowInsecure, e.cfg.DisableBuiltin, remote, e.rawConfig.Mirrors)
+	if err != nil {
+		return err
+	}
+	e.setRegistry(reg)
+	return nil
 }
 
 // New creates an Engine from cfg. Zero values in cfg select sensible defaults.
 func New(cfg Config) (*Engine, error) {
 	resolved, err := resolveConfig(cfg)
-	if err != nil {
-		return nil, err
-	}
-	reg, err := NewRegistry(resolved.AllowInsecure, resolved.DisableBuiltin, cfg.Mirrors)
 	if err != nil {
 		return nil, err
 	}
@@ -82,14 +119,32 @@ func New(cfg Config) (*Engine, error) {
 		},
 	}
 	e := &Engine{
-		cfg:       resolved,
-		rawConfig: cfg,
-		reg:       reg,
-		client:    client,
-		health:    map[string]*MirrorHealth{},
-		now:       time.Now,
+		cfg:          resolved,
+		rawConfig:    cfg,
+		client:       client,
+		health:       map[string]*MirrorHealth{},
+		now:          time.Now,
+		catalogETags: map[string]string{},
+	}
+	if err := e.rebuildRegistry(); err != nil {
+		return nil, err
 	}
 	e.loadState()
+	if resolved.AllowRemoteCatalog {
+		// Last trusted catalog from disk first, so a failed refresh keeps it.
+		if env, ok := e.loadCatalogCache(); ok {
+			_ = e.applyRemoteEnvelope(env, "cache")
+		}
+		refreshCtx, cancel := context.WithTimeout(context.Background(), catalogFetchTimeout+2*time.Second)
+		if rerr := e.RefreshCatalog(refreshCtx); rerr != nil {
+			e.setCatalogError(rerr)
+		}
+		cancel()
+		// Rebuild with the latest trusted remote catalog (cache or refreshed).
+		if err := e.rebuildRegistry(); err != nil {
+			return nil, err
+		}
+	}
 	return e, nil
 }
 
@@ -155,7 +210,7 @@ func isPrivateOrLocalIP(ip net.IP) bool {
 func (e *Engine) Config() ResolvedConfig { return e.cfg }
 
 // Mirrors returns copies of all registered mirrors (excluding the direct endpoint).
-func (e *Engine) Mirrors() []Mirror { return e.reg.List() }
+func (e *Engine) Mirrors() []Mirror { return e.registry().List() }
 
 // CatalogInfo returns the embedded catalog version and update date.
 func (e *Engine) CatalogInfo() (version int, updatedAt string) { return CatalogInfo() }
@@ -178,7 +233,7 @@ func (e *Engine) isKnownMirror(id string) bool {
 	if id == DirectID {
 		return true
 	}
-	_, ok := e.reg.Get(id)
+	_, ok := e.registry().Get(id)
 	return ok
 }
 
@@ -207,13 +262,13 @@ func (e *Engine) healthSnapshot(id string) *MirrorHealth {
 
 // ImportMirrors merges an external list (text lines or JSON) into the registry.
 func (e *Engine) ImportMirrors(spec []byte, format string) (ImportResult, error) {
-	return e.reg.Import(spec, format)
+	return e.registry().Import(spec, format)
 }
 
 // Snapshot returns the current registry and health view.
 func (e *Engine) Snapshot() Snapshot {
 	now := e.now()
-	mirrors := e.reg.List()
+	mirrors := e.registry().List()
 	snap := Snapshot{
 		Version:         Version,
 		GeneratedAt:     now,

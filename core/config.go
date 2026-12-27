@@ -23,13 +23,35 @@ func validProbeMode(mode string) bool {
 
 func resolveConfig(cfg Config) (ResolvedConfig, error) {
 	out := ResolvedConfig{
-		DisableBuiltin:  cfg.DisableBuiltin,
-		EnableDirect:    true,
-		AllowInsecure:   cfg.AllowInsecure,
-		InsecureTLS:     cfg.InsecureTLS,
-		DefaultStrategy: strings.TrimSpace(cfg.DefaultStrategy),
-		StateFile:       strings.TrimSpace(cfg.StateFile),
-		UserAgent:       strings.TrimSpace(cfg.UserAgent),
+		DisableBuiltin:     cfg.DisableBuiltin,
+		EnableDirect:       true,
+		AllowInsecure:      cfg.AllowInsecure,
+		InsecureTLS:        cfg.InsecureTLS,
+		DefaultStrategy:    strings.TrimSpace(cfg.DefaultStrategy),
+		StateFile:          strings.TrimSpace(cfg.StateFile),
+		UserAgent:          strings.TrimSpace(cfg.UserAgent),
+		AllowRemoteCatalog: cfg.AllowRemoteCatalog,
+		CatalogChannel:     strings.ToLower(strings.TrimSpace(cfg.CatalogChannel)),
+		CatalogCacheFile:   strings.TrimSpace(cfg.CatalogCacheFile),
+	}
+	if out.CatalogChannel == "" {
+		out.CatalogChannel = "stable"
+	}
+	for _, raw := range cfg.CatalogURLs {
+		u, err := url.Parse(strings.TrimSpace(raw))
+		if err != nil || u.Host == "" || (u.Scheme != "https" && !(out.AllowInsecure && u.Scheme == "http")) {
+			return out, fmt.Errorf("%w: catalogUrls must be absolute https URLs (http only with allowInsecure)", ErrInvalidConfig)
+		}
+		if u.User != nil {
+			return out, fmt.Errorf("%w: catalogUrls must not contain credentials", ErrInvalidConfig)
+		}
+		out.CatalogURLs = append(out.CatalogURLs, u.String())
+	}
+	if out.AllowRemoteCatalog && len(out.CatalogURLs) == 0 {
+		return out, fmt.Errorf("%w: allowRemoteCatalog requires at least one catalogUrls entry", ErrInvalidConfig)
+	}
+	if out.CatalogCacheFile == "" && out.StateFile != "" {
+		out.CatalogCacheFile = out.StateFile + ".catalog.json"
 	}
 	if cfg.EnableDirect != nil {
 		out.EnableDirect = *cfg.EnableDirect

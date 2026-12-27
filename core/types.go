@@ -155,6 +155,17 @@ type Config struct {
 	UserAgent string `json:"userAgent,omitempty"`
 	// HTTPProxy is an optional proxy URL (http/https/socks5) used for outbound requests.
 	HTTPProxy string `json:"httpProxy,omitempty"`
+	// AllowRemoteCatalog enables fetching a signed remote mirror catalog.
+	// Default false: only the embedded catalog + local overrides are used.
+	AllowRemoteCatalog bool `json:"allowRemoteCatalog,omitempty"`
+	// CatalogURLs are candidate URLs for the signed catalog, tried in order
+	// (e.g. https://ms.example.com/api/catalog and a GitHub Releases asset).
+	CatalogURLs []string `json:"catalogUrls,omitempty"`
+	// CatalogChannel selects the catalog channel (default "stable").
+	CatalogChannel string `json:"catalogChannel,omitempty"`
+	// CatalogCacheFile caches the last verified remote catalog on disk
+	// (defaults to "<stateFile>.catalog.json" when StateFile is set).
+	CatalogCacheFile string `json:"catalogCacheFile,omitempty"`
 	// Probe holds probe tuning.
 	Probe ProbeConfig `json:"probe,omitempty"`
 	// Transport optionally replaces the HTTP transport (useful for tests or
@@ -164,14 +175,18 @@ type Config struct {
 
 // ResolvedConfig is the fully normalized engine configuration.
 type ResolvedConfig struct {
-	DisableBuiltin  bool                `json:"disableBuiltin"`
-	EnableDirect    bool                `json:"enableDirect"`
-	AllowInsecure   bool                `json:"allowInsecure"`
-	InsecureTLS     bool                `json:"insecureTLS"`
-	DefaultStrategy string              `json:"defaultStrategy"`
-	StateFile       string              `json:"stateFile,omitempty"`
-	UserAgent       string              `json:"userAgent"`
-	Probe           ResolvedProbeConfig `json:"probe"`
+	DisableBuiltin     bool                `json:"disableBuiltin"`
+	EnableDirect       bool                `json:"enableDirect"`
+	AllowInsecure      bool                `json:"allowInsecure"`
+	InsecureTLS        bool                `json:"insecureTLS"`
+	DefaultStrategy    string              `json:"defaultStrategy"`
+	StateFile          string              `json:"stateFile,omitempty"`
+	UserAgent          string              `json:"userAgent"`
+	AllowRemoteCatalog bool                `json:"allowRemoteCatalog"`
+	CatalogURLs        []string            `json:"catalogUrls,omitempty"`
+	CatalogChannel     string              `json:"catalogChannel,omitempty"`
+	CatalogCacheFile   string              `json:"catalogCacheFile,omitempty"`
+	Probe              ResolvedProbeConfig `json:"probe"`
 }
 
 // Caps describes what a mirror can actually do, complementing the URL kinds.

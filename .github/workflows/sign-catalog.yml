@@ -1,0 +1,89 @@
+# Sign the MirrorGate mirror catalog and publish it as a GitHub Release asset.
+#
+# The signed document (mirrors.catalog.json) is consumed by engines that opt in
+# via `allowRemoteCatalog: true` + `catalogUrls: [...]`. The engine verifies the
+# ed25519 signature against the public key embedded in core/catalog/pubkey.txt;
+# an unsigned/tampered/expired catalog is rejected and the last trusted one is
+# kept.
+#
+# Required repository secret:
+#   CATALOG_SIGNING_KEY  base64-encoded ed25519 private key (64 bytes), as
+#                        written by `go run ./cmd/catalogsign -gen-key`.
+# Optional repository variable:
+#   CATALOG_KEY_ID       key id (default mg-catalog-2026-12)
+name: Sign catalog
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Hourly at :25 UTC (offset from the Globalping refresh at :15).
+    - cron: "25 * * * *"
+  push:
+    branches: [main]
+    paths:
+      - "core/catalog/mirrors.json"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sign-catalog
+  cancel-in-progress: false
+
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Sign catalog
+        env:
+          CATALOG_SIGNING_KEY: ${{ secrets.CATALOG_SIGNING_KEY }}
+          CATALOG_KEY_ID: ${{ vars.CATALOG_KEY_ID }}
+        run: |
+          if [ -z "$CATALOG_SIGNING_KEY" ]; then
+            echo "CATALOG_SIGNING_KEY secret is not configured; nothing to sign."
+            exit 0
+          fi
+          umask 077
+          printf '%s' "$CATALOG_SIGNING_KEY" > "$RUNNER_TEMP/catalog-signing.key"
+          go run ./cmd/catalogsign \
+            -key "$RUNNER_TEMP/catalog-signing.key" \
+            -key-id "${CATALOG_KEY_ID:-mg-catalog-2026-12}" \
+            -in core/catalog/mirrors.json \
+            -out dist/mirrors.catalog.json \
+            -channel stable \
+            -expires 720h
+          echo "--- meta / signature ---"
+          python3 - <<'PY'
+          import json
+          d = json.load(open("dist/mirrors.catalog.json"))
+          print("version", d["meta"]["version"], "digest", d["meta"]["digest"], "expiresAt", d["meta"].get("expiresAt"))
+          print("keyId", d["signature"]["keyId"], "mirrors", len(d["mirrors"]))
+          PY
+
+      - name: Upload workflow artifact
+        if: hashFiles('dist/mirrors.catalog.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: mirrors-catalog
+          path: dist/mirrors.catalog.json
+
+      - name: Publish to GitHub Release (catalog-stable)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ ! -f dist/mirrors.catalog.json ]; then
+            echo "no signed catalog produced; skipping release publish"
+            exit 0
+          fi
+          gh release view catalog-stable >/dev/null 2>&1 || gh release create catalog-stable \
+            --title "MirrorGate signed catalog (stable)" \
+            --notes "Signed mirror catalog asset. The engine verifies the ed25519 signature against the public key embedded in core/catalog/pubkey.txt."
+          gh release upload catalog-stable dist/mirrors.catalog.json --clobber
+          echo "published mirrors.catalog.json to release catalog-stable"

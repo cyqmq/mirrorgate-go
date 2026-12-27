@@ -237,7 +237,7 @@ func (e *Engine) buildCandidates(info URLInfo, strategy string, opts RouteOption
 		excluded[strings.ToLower(strings.TrimSpace(x))] = true
 	}
 
-	for _, m := range e.reg.List() {
+	for _, m := range e.registry().List() {
 		if m.Disabled {
 			continue
 		}
@@ -661,7 +661,7 @@ func (e *Engine) autoProbe(ctx context.Context, needMode string) (bool, error) {
 		return false, err
 	}
 	var ids []string
-	for _, m := range e.reg.Enabled() {
+	for _, m := range e.registry().Enabled() {
 		_, canSpeed, _ := MatchRoute(m, speedInfo, true)
 		_, canLatency, _ := MatchRoute(m, latencyInfo, true)
 		h := e.healthSnapshot(m.ID)

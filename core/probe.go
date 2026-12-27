@@ -177,7 +177,7 @@ func (e *Engine) selectProbeTargets(ids []string) ([]probeTarget, error) {
 				targets = append(targets, probeTarget{direct: true, id: DirectID, name: "GitHub Direct"})
 				continue
 			}
-			m, ok := e.reg.Get(id)
+			m, ok := e.registry().Get(id)
 			if !ok {
 				return nil, fmt.Errorf("%w: %s", ErrMirrorNotFound, id)
 			}
@@ -188,7 +188,7 @@ func (e *Engine) selectProbeTargets(ids []string) ([]probeTarget, error) {
 		}
 		return targets, nil
 	}
-	for _, m := range e.reg.Enabled() {
+	for _, m := range e.registry().Enabled() {
 		targets = append(targets, probeTarget{mirror: m, id: m.ID, name: m.Name})
 	}
 	if e.cfg.EnableDirect {
