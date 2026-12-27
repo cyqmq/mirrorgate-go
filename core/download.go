@@ -458,7 +458,13 @@ func (e *Engine) finalizeDownload(res *DownloadResult, partPath, dest string, c 
 	if progress != nil {
 		reportProgress(progress, dest, partPath, c, size, size, 0, time.Now(), attempt, true)
 	}
-	e.ReportSuccess(c.MirrorID)
+	// Passive throughput feedback: fold the bytes/second of this real download
+	// into the mirror's speed baseline (not just the reliability EWMA).
+	speedBps := 0.0
+	if res.ElapsedMS > 0 {
+		speedBps = float64(size) / (res.ElapsedMS / 1000.0)
+	}
+	e.ReportSuccessWithSpeed(c.MirrorID, speedBps)
 	return nil
 }
 

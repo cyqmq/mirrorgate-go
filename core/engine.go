@@ -277,6 +277,17 @@ func (e *Engine) registerFailureLocked(h *MirrorHealth, now time.Time, statusCod
 		}
 		return
 	}
+	// Rate-limited without a Retry-After: open a short cooldown immediately
+	// instead of waiting for FailureThreshold, so the circuit half-opens quickly
+	// (a single probe can confirm recovery) rather than hammering a mirror that
+	// is already shedding load. 5xx still uses the configured threshold.
+	if statusCode == 429 {
+		h.CircuitOpenUntil = now.Add(time.Duration(p.CooldownSeconds) * time.Second)
+		if h.CircuitLevel < 1 {
+			h.CircuitLevel = 1
+		}
+		return
+	}
 	if h.ConsecutiveFailures >= p.FailureThreshold {
 		level := h.CircuitLevel
 		if level > 20 {
@@ -294,6 +305,15 @@ func (e *Engine) registerFailureLocked(h *MirrorHealth, now time.Time, statusCod
 // ReportSuccess records a successful real request through mirrorID. It closes
 // the mirror's circuit breaker and improves its reliability EWMA.
 func (e *Engine) ReportSuccess(mirrorID string) {
+	e.ReportSuccessWithSpeed(mirrorID, 0)
+}
+
+// ReportSuccessWithSpeed is ReportSuccess plus a passive throughput sample
+// (bytes/second) measured from the real request. The sample is folded into the
+// mirror's speed EWMA so gateway/download traffic feeds the same throughput
+// baseline as active probes; a non-positive or non-finite speedBps leaves the
+// existing speed measurement untouched.
+func (e *Engine) ReportSuccessWithSpeed(mirrorID string, speedBps float64) {
 	mirrorID = strings.ToLower(strings.TrimSpace(mirrorID))
 	if !e.isKnownMirror(mirrorID) {
 		return
@@ -308,6 +328,15 @@ func (e *Engine) ReportSuccess(mirrorID string) {
 	} else {
 		h.Reliability = 1
 	}
+	if speedBps > 0 && !math.IsNaN(speedBps) && !math.IsInf(speedBps, 0) {
+		if h.SpeedValid && h.SpeedBps > 0 {
+			h.SpeedBps = round(h.SpeedBps*(1-alpha)+speedBps*alpha, 0)
+		} else {
+			h.SpeedBps = round(speedBps, 0)
+		}
+		h.SpeedValid = true
+	}
+	h.Available = true
 	h.ConsecutiveFailures = 0
 	h.CircuitLevel = 0
 	h.CircuitOpenUntil = time.Time{}

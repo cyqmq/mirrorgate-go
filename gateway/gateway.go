@@ -388,18 +388,34 @@ func (s *Server) serveGitHub(w http.ResponseWriter, r *http.Request) {
 		}
 
 		if resp.StatusCode >= 200 && resp.StatusCode < 300 || resp.StatusCode == http.StatusNotModified {
-			s.engine.ReportSuccess(c.MirrorID)
 			copyResponseHeaders(w.Header(), resp.Header)
 			w.Header().Set("X-MirrorGate-Mirror", c.MirrorID)
 			w.WriteHeader(resp.StatusCode)
 			if f, ok := w.(http.Flusher); ok {
 				f.Flush()
 			}
+			var copied int64
+			streamStart := time.Now()
 			if r.Method != http.MethodHead && resp.StatusCode != http.StatusNotModified {
 				buf := make([]byte, 64*1024)
-				_, _ = io.CopyBuffer(w, resp.Body, buf)
+				n, copyErr := io.CopyBuffer(w, resp.Body, buf)
+				copied = n
+				if copyErr != nil && r.Context().Err() == nil {
+					// The mirror dropped the body mid-stream: report a failure so
+					// a broken stream opens the circuit instead of counting as ok.
+					_ = resp.Body.Close()
+					s.engine.ReportFailure(c.MirrorID, 0, 0, "stream: "+copyErr.Error())
+					return
+				}
 			}
 			_ = resp.Body.Close()
+			// Passive throughput feedback: measured bytes/second of this real
+			// request feed the mirror's speed EWMA alongside active probes.
+			speedBps := 0.0
+			if elapsed := time.Since(streamStart).Seconds(); elapsed > 0 && copied > 0 {
+				speedBps = float64(copied) / elapsed
+			}
+			s.engine.ReportSuccessWithSpeed(c.MirrorID, speedBps)
 			return
 		}
 

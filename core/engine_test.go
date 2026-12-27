@@ -560,4 +560,43 @@ func TestRouteOptionsValidation(t *testing.T) {
 	}
 }
 
+func TestReportSuccessWithSpeedFoldsThroughputAnd429HalfOpensEarly(t *testing.T) {
+	disabled := false
+	m := Mirror{ID: "m1", Routes: []MirrorRoute{{Kinds: DefaultMirrorKinds(), Template: "https://m1.example/{url}"}}}
+	e := mustEngine(t, Config{
+		DisableBuiltin: true, EnableDirect: &disabled, Mirrors: []Mirror{m},
+		Probe: ProbeConfig{AutoProbe: boolPtr(false), FailureThreshold: 2, CooldownSeconds: 60, MaxCooldownSeconds: 300, EWMA: 0.4},
+	})
+	now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	e.now = func() time.Time { return now }
+
+	// A passive throughput sample records speed and marks the mirror available.
+	e.ReportSuccessWithSpeed("m1", 2*1024*1024)
+	h := e.healthSnapshot("m1")
+	if h == nil || !h.SpeedValid || h.SpeedBps != 2*1024*1024 || !h.Available {
+		t.Fatalf("passive speed not recorded: %+v", h)
+	}
+	// A second sample EWMA-folds: new = old*(1-alpha) + sample*alpha.
+	e.ReportSuccessWithSpeed("m1", 5*1024*1024)
+	h = e.healthSnapshot("m1")
+	want := 2*1024*1024*0.6 + 5*1024*1024*0.4
+	if diff := h.SpeedBps - want; diff < -1 || diff > 1 {
+		t.Fatalf("speed ewma = %v, want ~%v", h.SpeedBps, want)
+	}
+	// A zero-speed success keeps the existing speed measurement.
+	e.ReportSuccess("m1")
+	if h = e.healthSnapshot("m1"); !h.SpeedValid || h.SpeedBps-want > 1 || want-h.SpeedBps > 1 {
+		t.Fatalf("ReportSuccess(0) must keep speed: %+v", h)
+	}
+
+	// 429 without Retry-After opens a short cooldown immediately (one failure),
+	// so the circuit half-opens after CooldownSeconds instead of waiting for
+	// FailureThreshold failures.
+	e.ReportFailure("m1", 429, 0, "rate limited")
+	h = e.healthSnapshot("m1")
+	if h.CircuitOpenUntil != now.Add(60*time.Second) {
+		t.Fatalf("429 cooldown = %v, want +60s", h.CircuitOpenUntil)
+	}
+}
+
 func boolPtr(b bool) *bool { return &b }

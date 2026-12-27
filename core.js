@@ -77,6 +77,37 @@
     reliability: { lat: 0.16, speed: 0.16, rel: 0.68 },
   };
 
+  // Size-aware weighting: a large download is dominated by throughput, while a
+  // tiny file is dominated by latency (a high-throughput mirror is useless for
+  // a 100 KB raw file if it stalls on TTFB). Bands are deliberately coarse;
+  // callers pass a known size (e.g. Content-Length from a HEAD/Range probe).
+  // Unknown sizes (0/undefined/NaN) keep the strategy weights unchanged.
+  const SIZE_BANDS = [
+    { max: 256 * 1024, speedScale: 0.25, name: "tiny" },
+    { max: 1024 * 1024, speedScale: 0.6, name: "small" },
+    { max: 8 * 1024 * 1024, speedScale: 1, name: "medium" },
+    { max: Infinity, speedScale: 1.5, name: "large" },
+  ];
+
+  function sizeBand(sizeBytes) {
+    const n = Number(sizeBytes);
+    if (!isFinite(n) || n <= 0) return null;
+    for (let i = 0; i < SIZE_BANDS.length; i++) {
+      if (n < SIZE_BANDS[i].max) return SIZE_BANDS[i];
+    }
+    return SIZE_BANDS[SIZE_BANDS.length - 1];
+  }
+
+  function sizeAdjustedWeights(strategy, sizeBytes) {
+    const base = WEIGHTS[strategy] || WEIGHTS.balanced;
+    const band = sizeBand(sizeBytes);
+    if (!band || band.speedScale === 1) return base;
+    const speed = base.speed * band.speedScale;
+    const restBase = base.lat + base.rel;
+    const scale = restBase > 0 ? (1 - speed) / restBase : 1;
+    return { lat: base.lat * scale, speed: speed, rel: (base.rel || 0) * scale };
+  }
+
   const TEMPLATE_RE = /\{([^{}]*)\}/g;
   const KNOWN_PLACEHOLDERS = new Set([
     "url", "owner", "repo", "ref", "path", "tag", "file", "query", "scheme", "host",
@@ -567,7 +598,7 @@
     // force baseline-only ranking with useLocal:false.
     const useLocal = input.useLocal !== false;
     const effectiveStrategy = resolveStrategy(input.strategy, info.kind);
-    const w = WEIGHTS[effectiveStrategy];
+    const w = sizeAdjustedWeights(effectiveStrategy, input.sizeBytes);
 
     const rows = [];
     for (const m of mirrors) {
@@ -884,6 +915,9 @@
     STYLE_LABELS,
     STRATEGIES,
     WEIGHTS,
+    SIZE_BANDS,
+    sizeBand,
+    sizeAdjustedWeights,
     isGitHubHost,
     parseGitHubInput,
     renderTemplate,
